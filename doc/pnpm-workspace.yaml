@@ -24,3 +24,6 @@ overrides:
   # GHSA-xjj6-f33q-929c (high): wrangler>miniflare pins undici 7.29.1; the
   # fix is 7.30.1. Remove once miniflare ships undici >=7.30.1.
   'miniflare>undici': '>=7.30.1 <8'
+  # GHSA-37g9-w4hg-h9qr (high): wrangler>miniflare pins ws 8.21.0; the
+  # fix is 8.23.0. Remove once miniflare ships ws >=8.23.0.
+  'miniflare>ws': '>=8.23.0 <9'
