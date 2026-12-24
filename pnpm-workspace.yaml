@@ -23,12 +23,14 @@ minimumReleaseAge: 0
 # dependency's install/postinstall script. esbuild ships a Go binary and
 # lefthook ships a native binary (both dev tooling only); sharp builds/
 # downloads libvips bindings and is a runtime dependency of packages/zit;
-# onnxruntime-node ships a native ONNX runtime binary, pulled in transitively
-# by the (optional peer, dev-installed-for-tests) @imgly/background-removal-node.
+# onnxruntime-node (transitive, via the optional peer
+# @imgly/background-removal-node installed for tests) is denied: its CPU
+# runtime ships inside the npm package, and its postinstall only downloads a
+# 171 MB CUDA tarball on linux-x64 and extracts it with tar.
 allowBuilds:
   esbuild: true
   lefthook: true
-  onnxruntime-node: true
+  onnxruntime-node: false
   sharp: true
 
 # Security overrides for transitives of @imgly/background-removal-node@1.4.5
@@ -41,9 +43,9 @@ overrides:
   "zod@<3.22.3": "^3.22.3"
   # sharp nested under imgly (was 0.32.6): libvips/libheif/librsvg advisories, fixed in 0.35.5; real inference verified
   "@imgly/background-removal-node>sharp": "^0.35.5"
-  # tar (via onnxruntime-node): file-write/path advisories; the newest ones are
-  # fixed only on the 8.x line (>=8.0.2). onnxruntime-node uses tar only for
-  # `tar.t()` in its opt-in CUDA download path, which 8.x still exports.
+  # tar (via onnxruntime-node): 22 advisories on the 7.x line, fixed only in
+  # 8.x. tar 8 breaks onnxruntime-node 1.17.3's postinstall, which is why that
+  # postinstall is disabled in allowBuilds above; nothing else runs tar.
   "tar@<8.0.2": "^8.2.0"
   # semver (via sharp, also attw): ReDoS advisory, fixed in 7.8.6
   "semver@>=7 <7.8.6": "^7.8.6"
