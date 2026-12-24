@@ -29,7 +29,8 @@ pnpm -C doc dev
 
 Releases are cut with the `/l-make-release` Claude Code skill. The version
 source-of-truth is `packages/zit/package.json`; publish is tag-driven via
-`.github/workflows/release.yml` (`npm publish --provenance` on Node 24).
+`.github/workflows/release.yml` (`npm publish` on Node 24 with npm trusted
+publishing / OIDC; no npm token secret exists or is read).
 
 ## HARD RULE: package.json / lockfile are frozen
 
