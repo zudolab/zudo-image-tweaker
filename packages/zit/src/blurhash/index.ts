@@ -68,10 +68,14 @@ export async function blurhashToDataUri(
   }
 
   const pixels = decode(hash, size, size);
+  // A decoded blurhash is always fully opaque, so the alpha channel is dropped.
+  // libvips skips PNG row filtering by default; on these smooth gradients
+  // adaptive filtering roughly halves the output, with identical pixels.
   const pngBuffer = await sharp(Buffer.from(pixels), {
     raw: { width: size, height: size, channels: 4 },
   })
-    .png({ compressionLevel: 9 })
+    .removeAlpha()
+    .png({ compressionLevel: 9, adaptiveFiltering: true })
     .toBuffer();
 
   return `data:image/png;base64,${pngBuffer.toString('base64')}`;
