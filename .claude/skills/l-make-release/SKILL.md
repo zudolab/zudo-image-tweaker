@@ -1,5 +1,5 @@
 ---
-description: "Release @takazudo/zudo-image-tweaker end-to-end — bump the version, prepend a changelog section, commit, push, wait for CI, validate the package, push the v* tag (which triggers the npm publish), then create the GitHub Release. Triggers on rough requests like \"bump version\", \"cut a release\", \"release zit\", \"make a release\", \"make npm release\"."
+description: "Release @takazudo/zudo-image-tweaker end-to-end — bump the version, prepend a changelog section, commit, push, wait for CI, validate the package, then dispatch release.yml, which tags, publishes to npm via OIDC and creates the GitHub Release. Triggers on rough requests like \"bump version\", \"cut a release\", \"release zit\", \"make a release\", \"make npm release\"."
 user-invocable: true
 argument-description: "Optional: major, minor, patch, next, stable — controls the version bump strategy"
 ---
@@ -8,8 +8,8 @@ argument-description: "Optional: major, minor, patch, next, stable — controls 
 
 End-to-end release orchestrator for the `@takazudo/zudo-image-tweaker` npm package. It bumps the
 version, prepends a changelog section, commits + pushes, waits for CI, validates the
-package, pushes the `v*` tag (which triggers `.github/workflows/release.yml` →
-`npm publish --provenance` from `packages/zit`), then creates the GitHub Release. The Step 3 proposal is the one
+package, then dispatches `.github/workflows/release.yml`, which creates the `v*` tag,
+runs `npm publish` from `packages/zit` via OIDC and creates the GitHub Release. The Step 3 proposal is the one
 place a human can intervene — but for a routine, unambiguous bump it **auto-proceeds**
 (prints the plan, then runs straight through publish); it only **blocks for
 confirmation** when a signal makes the version strategy genuinely uncertain.
@@ -61,13 +61,13 @@ strategy genuinely uncertain:
 - a **moved-HEAD** resume (Step 1) — the bump commit is not `HEAD`.
 
 Either path — auto-proceed, or a confirmed block — authorizes the entire flow: bump,
-push, tag, publish, and GitHub Release. Do **not** add a second "push the tag now?"
+push, tag, publish, and GitHub Release. Do **not** add a second "dispatch the release now?"
 prompt. After Step 3 the only thing that halts the flow is a **validation failure**
 (Step 7) or a CI/Release-workflow failure — see Boundaries.
 
 **Autonomy after the gate.** Once Step 3 is confirmed, run the whole flow to
 completion without pausing to ask the user to confirm any routine step — never
-prompt "push the tag now?", "commit looks right?", "proceed to publish?", or the
+prompt "dispatch the release now?", "commit looks right?", "proceed to publish?", or the
 like. **Surface-and-proceed** for anything advisory or cosmetic: an `attw` complaint,
 a `node_modules`-only dependency reconciliation, a `dist-tag` warning (Step 10), or a
 `pnpm-lock.yaml` that ends up unchanged. The flow stops and hands control back to the
@@ -88,7 +88,7 @@ the user can catch a wrong version strategy before anything is written.
 
 ## Boundaries
 
-- The skill **does** push the `v*` tag and **does** create the GitHub Release — but
+- The skill **does** dispatch the release (tag, npm publish, GitHub Release) — but
   only after the Step 3 confirmation. It never bypasses that confirmation.
 - A **publint** validation failure (Step 7) aborts the flow **before** any tag is
   pushed — npm cannot re-publish a version, so a broken package must never reach the
@@ -96,18 +96,19 @@ the user can catch a wrong version strategy before anything is written.
 - The skill touches only `packages/zit/CHANGELOG.md` for the changelog. It does
   **not** touch the doc-site under `doc/` (a standalone `create-zudo-doc` project,
   kept out of this pnpm workspace).
-- The skill never runs `npm publish` directly — publishing is `release.yml`'s job,
-  triggered by the tag push.
+- The skill never runs `npm publish` or pushes a tag directly — both are
+  `release.yml`'s job, started by the Step 8 dispatch.
 
 ## How release.yml publishes (context, do NOT modify it)
 
-`.github/workflows/release.yml` triggers on `push` of any `v*` tag. It runs
+`.github/workflows/release.yml` runs on a `workflow_dispatch` with a `version`
+input (Step 8; it creates the tag itself), or on a hand-pushed `v*` tag. It runs
 `cd packages/zit && npm publish --provenance --access public --tag "$DIST_TAG"`
 on Node 24 with a pinned npm CLI — **not** `pnpm -r publish` — because pnpm 11's
 OIDC token-exchange path 404s against npmjs and skips provenance (see
 pnpm/pnpm#11513). Auth is npm trusted publishing (OIDC); provenance is attached
-automatically. `$DIST_TAG` is derived from
-the tag name:
+automatically. Do not rename the file: npm's trusted publisher is bound to
+`release.yml`. `$DIST_TAG` is derived from the version:
 
 - Tag matching `-next.*`, `-beta.*`, or `-rc.*` → npm dist-tag **`next`**
 - All other `v*` tags → npm dist-tag **`latest`**
@@ -439,7 +440,7 @@ against):
 pnpm exec publint
 ```
 
-If `publint` reports errors, **stop and surface them**. Do NOT push the tag — fix
+If `publint` reports errors, **stop and surface them**. Do NOT dispatch the release — fix
 the packaging issue, commit + push, re-run CI (Step 6), and re-validate.
 
 Run `attw` and `pnpm pack` for **human review only** — do not block on them. `attw`
@@ -471,55 +472,54 @@ pushed, instead of waiting for the Release workflow to fail:
 bash scripts/check-pack.sh
 ```
 
-If it fails, **stop and surface the output**. Do NOT push the tag — fix the issue,
+If it fails, **stop and surface the output**. Do NOT dispatch the release — fix the issue,
 commit + push, re-run CI (Step 6), and re-validate.
 
-## Step 8: Push the Tag (triggers the publish)
+## Step 8: Dispatch the release (tag + publish + GitHub Release run in Actions)
 
-Mint the tag on the bump commit and push it — the push is what fires `release.yml`:
+Nobody pushes a tag by hand. Dispatch `release.yml` on `main` with the version; the
+workflow re-checks every gate (ref is main, the dispatched commit is main's tip, a
+green `ci.yml` push run exists for that exact commit, `packages/zit/package.json`
+equals the version, the `v*` tag is absent or already on that commit), then creates
+the `v<version>` tag itself, publishes to npm via OIDC, and creates the GitHub
+Release from the changelog section. It works the same from a laptop or a cloud
+session (cloud sessions cannot push tags, but can dispatch):
 
 ```bash
-git tag "v<version>" <BUMP_SHA>
-git push origin "v<version>"
+gh api -X POST repos/zudolab/zudo-image-tweaker/actions/workflows/release.yml/dispatches \
+  -f ref=main -f 'inputs[version]=<version>'
 ```
 
-Then watch the Release workflow to success. GitHub can take a few seconds to
-register the tag-triggered run after the push, so poll for it instead of
-querying once — an immediate single query can return an empty list and leave
-`RELEASE_RUN` empty (which makes `gh run watch` fail even though the publish is
-proceeding fine in the background):
+`main` must still point at `<BUMP_SHA>` (or a later commit with the same version and
+green CI); the workflow releases the commit it was dispatched on. Then find and watch
+the run (poll, because a just-dispatched run can take a few seconds to appear):
 
 ```bash
 RELEASE_RUN=""
 for _ in $(seq 1 15); do
-  RELEASE_RUN=$(gh run list --workflow release.yml --branch "v<version>" --limit 1 --json databaseId -q '.[0].databaseId')
+  RELEASE_RUN=$(gh api "repos/zudolab/zudo-image-tweaker/actions/workflows/release.yml/runs?event=workflow_dispatch&branch=main&per_page=1" \
+    --jq '.workflow_runs[0] | select(.head_sha == "<BUMP_SHA>") | .id')
   [ -n "$RELEASE_RUN" ] && break
   sleep 2
 done
-if [ -z "$RELEASE_RUN" ]; then
-  echo "Release run did not register within 30s — check the Actions tab manually."
-else
-  gh run watch "$RELEASE_RUN" --exit-status
-fi
+gh run watch "$RELEASE_RUN" --exit-status
 ```
 
-If the Release workflow fails, surface the failing logs (`gh run view "$RELEASE_RUN" --log-failed`)
-and stop — the npm publish did not complete. Do not create the GitHub Release until
-the publish succeeds.
+If the run fails, surface the failing logs (`gh run view "$RELEASE_RUN" --log-failed`)
+and stop. Dispatching again with the same version is safe: the guard resumes (an
+existing tag on the same commit is reused; an already-published version skips the
+publish and only creates a missing GitHub Release).
 
-## Step 9: Create the GitHub Release
+## Step 9: (done by the workflow) GitHub Release
 
-Extract the just-released changelog section as notes (this awk pattern works whether
-the section is first or in the middle of the file), then create the Release. The tag
-already exists on the remote, so use `--verify-tag`. Add `--prerelease` for a
-`-next.` / `-beta.` / `-rc.` version:
+`release.yml` creates the GitHub Release `v<version>` from the
+`## <version>` section of `packages/zit/CHANGELOG.md` (`--prerelease` for
+`-next.` / `-beta.` / `-rc.`). Just confirm it exists:
+`gh release view "v<version>"`.
 
-```bash
-awk '/^## <version>/{f=1;next} f&&/^## /{exit} f' packages/zit/CHANGELOG.md > /tmp/zit-release-notes.md
-PRERELEASE_FLAG=$([[ "<version>" =~ -next\.|-beta\.|-rc\. ]] && echo "--prerelease" || echo "")
-gh release create "v<version>" --verify-tag --title "v<version>" $PRERELEASE_FLAG \
-  --notes-file /tmp/zit-release-notes.md
-```
+**Fallback (a person only):** pushing a `v<version>` tag by hand still triggers
+`release.yml` and runs the same gates, publish and GitHub Release steps. Use it only
+when dispatch is unavailable.
 
 ## Step 10: Verify dist-tag + Report, then STOP
 
@@ -565,15 +565,14 @@ Stop before tagging. Fix the packaging issue (`exports` path, missing file in
 commit + push, re-run CI (Step 6), and re-validate. Nothing is published yet, so
 this is fully recoverable.
 
-### Release workflow fails after the tag was pushed (Step 8)
+### Release workflow fails (Step 8)
 
-The tag exists on the remote but the npm publish did not complete. Inspect
-`gh run view "$RELEASE_RUN" --log-failed`. If the failure is transient (registry
-hiccup), re-run the workflow: `gh run rerun "$RELEASE_RUN"`. If the fix needs a code
-change, the tag must move to a new commit — delete and re-cut: `git push origin
-:refs/tags/v<version>` (delete remote tag), `git tag -d v<version>`, fix, then
-re-run `/l-make-release` (which will resume or cut a new version). A version that
-already published successfully cannot be re-published — cut a new version instead.
+Inspect `gh run view "$RELEASE_RUN" --log-failed`. A guard failure published nothing:
+fix the cause (wait for CI, re-sync main) and dispatch again with the same version.
+A transient failure after the tag was created: dispatch again with the same version
+(the guard reuses the tag and skips a publish that already landed). If the fix needs a
+code change while the tag already exists, never move the tag: bump to a new version
+and release that. A version that already published cannot be re-published.
 
 ### Rolling back a bad bump (before the tag was pushed)
 
