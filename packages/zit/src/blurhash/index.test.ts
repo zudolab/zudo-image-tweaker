@@ -1,5 +1,5 @@
-import { isBlurhashValid } from 'blurhash';
 import sharp from 'sharp';
+import { decode, isBlurhashValid } from 'blurhash';
 import { describe, expect, it } from 'vitest';
 import { batchBlurhashToDataUri, blurhashToDataUri, encodeImageToBlurhash } from './index.js';
 
@@ -104,6 +104,25 @@ describe('blurhashToDataUri', () => {
     expect(metadata.format).toBe('png');
     expect(metadata.width).toBe(16);
     expect(metadata.height).toBe(16);
+  });
+
+  it('encodes the always-opaque placeholder as RGB PNG with the exact decoded pixels', async () => {
+    const image = await syntheticImage();
+    const hash = await encodeImageToBlurhash(image);
+
+    const pngBuffer = dataUriToPngBuffer(await blurhashToDataUri(hash));
+    const metadata = await sharp(pngBuffer).metadata();
+    expect(metadata.channels).toBe(3);
+    expect(metadata.hasAlpha).toBe(false);
+
+    const decoded = decode(hash, 16, 16);
+    const expectedRgb = Buffer.alloc(16 * 16 * 3);
+    for (let i = 0; i < 16 * 16; i++) {
+      expectedRgb[i * 3] = decoded[i * 4];
+      expectedRgb[i * 3 + 1] = decoded[i * 4 + 1];
+      expectedRgb[i * 3 + 2] = decoded[i * 4 + 2];
+    }
+    expect(await sharp(pngBuffer).raw().toBuffer()).toEqual(expectedRgb);
   });
 
   it('honours a custom size option', async () => {
