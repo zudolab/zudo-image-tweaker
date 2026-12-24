@@ -32,14 +32,8 @@ source-of-truth is `packages/zit/package.json`; publish is tag-driven via
 `.github/workflows/release.yml` (`npm publish` on Node 24 with npm trusted
 publishing / OIDC; no npm token secret exists or is read).
 
-## HARD RULE: package.json / lockfile are frozen
+## Dependencies and exports are a reviewed decision
 
-`packages/zit/package.json` predeclares the full dependency set (all
-runtime deps, all optional peer deps, all devDependencies) and the full
-`exports` map for all eleven subpath modules, up front, in the scaffold.
-
-**Later module-implementation tasks must NOT edit `package.json` or
-`pnpm-lock.yaml`** — every dependency a module needs is already declared.
-If a module task believes it needs a new dependency, that is a signal to
-stop and flag it rather than adding it silently; the dependency set was a
-deliberate, reviewed decision made at scaffold time.
+Do not add a runtime dependency or optional peer, or change the `exports`
+map in `packages/zit/package.json`, without flagging it to the owner first.
+Version updates of existing dependencies (security, maintenance) are fine.

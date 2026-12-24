@@ -230,6 +230,13 @@ jobs:
     permissions:
       contents: read
     steps:
+      # Only for scripts/resolve-exports-smoke.sh; the package under test
+      # comes from the registry, not this checkout.
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
       - name: Setup Node.js
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
@@ -267,48 +274,7 @@ jobs:
           echo "==> Installing $PKG_NAME@$PKG_VERSION from the registry"
           npm i "$PKG_NAME@$PKG_VERSION" >/dev/null
 
-          INSTALLED_VERSION=$(node -p "require('./node_modules/$PKG_NAME/package.json').version")
-          if [ "$INSTALLED_VERSION" != "$PKG_VERSION" ]; then
-            echo "::error::version mismatch: expected $PKG_VERSION, installed $INSTALLED_VERSION"
-            exit 1
-          fi
-
-          # Derive subpaths from the exports map the registry actually
-          # shipped (not the local checkout), mirroring scripts/check-pack.sh.
-          SUBPATHS=$(node -p "Object.keys(require('./node_modules/$PKG_NAME/package.json').exports).join('\n')")
-
-          echo "==> Checking: every exports subpath resolves"
-          while IFS= read -r SUBPATH; do
-            [ -z "$SUBPATH" ] && continue
-
-            if [ "$SUBPATH" = "." ]; then
-              SPECIFIER="$PKG_NAME"
-            else
-              SPECIFIER="$PKG_NAME${SUBPATH#.}"
-            fi
-
-            if [ "$SUBPATH" = "./package.json" ]; then
-              RESOLVED_VERSION=$(node -p "require('$SPECIFIER').version")
-              if [ "$RESOLVED_VERSION" != "$PKG_VERSION" ]; then
-                echo "::error::$SPECIFIER resolved but version ($RESOLVED_VERSION) != $PKG_VERSION"
-                exit 1
-              fi
-              echo "OK: $SPECIFIER resolves (version $PKG_VERSION)"
-              continue
-            fi
-
-            node -e "
-              const specifier = process.argv[1];
-              import(specifier).then(() => {
-                // Resolution-only, same scope as check-pack.sh.
-              }).catch((err) => {
-                console.error('::error::failed to resolve', specifier);
-                console.error(err);
-                process.exit(1);
-              });
-            " "$SPECIFIER"
-            echo "OK: $SPECIFIER resolves"
-          done <<< "$SUBPATHS"
+          bash "$GITHUB_WORKSPACE/scripts/resolve-exports-smoke.sh" "$WORK_DIR" "$PKG_NAME" "$PKG_VERSION"
 
           echo ""
           echo "post-publish smoke: all checks passed for $PKG_NAME@$PKG_VERSION"

@@ -14,6 +14,9 @@ set -euo pipefail
 #   2. EVERY subpath export declared in package.json `exports` resolves.
 #   3. The installed package.json version matches the source package.json.
 #
+# The assertions live in scripts/resolve-exports-smoke.sh, shared with the
+# release.yml post-publish smoke and registry-drift.yml.
+#
 # This package has no `bin` — it is a library, not a CLI — so there is no
 # `--version`/CLI smoke test here (contrast with CLI-shaped sibling projects).
 #
@@ -66,60 +69,7 @@ echo "==> Installing tarball into a scratch project"
   npm i "$TARBALL" >/dev/null
 )
 
-echo "==> Checking: installed version matches package.json"
-INSTALLED_VERSION=$(node -p "require('$INSTALL_DIR/node_modules/$PKG_NAME/package.json').version")
-if [ "$INSTALLED_VERSION" != "$PKG_VERSION" ]; then
-  echo "::error::version mismatch: package.json has $PKG_VERSION, installed tarball has $INSTALLED_VERSION"
-  exit 1
-fi
-echo "OK: installed version is $INSTALLED_VERSION"
-
-# Derive subpaths straight from package.json's `exports` map instead of a
-# hand-maintained list, so an added/removed subpath is covered automatically
-# and can never silently drift out of sync with what actually ships.
-SUBPATHS=$(node -p "Object.keys(require('./package.json').exports).join('\n')")
-
-echo "==> Checking: every exports subpath resolves"
-while IFS= read -r SUBPATH; do
-  [ -z "$SUBPATH" ] && continue
-
-  if [ "$SUBPATH" = "." ]; then
-    SPECIFIER="$PKG_NAME"
-  else
-    SPECIFIER="$PKG_NAME${SUBPATH#.}"
-  fi
-
-  if [ "$SUBPATH" = "./package.json" ]; then
-    # Not a JS module — verify it resolves to a real file and that its
-    # version matches, catching an accidental override of this subpath.
-    (
-      cd "$INSTALL_DIR"
-      RESOLVED_VERSION=$(node -p "require('$SPECIFIER').version")
-      if [ "$RESOLVED_VERSION" != "$PKG_VERSION" ]; then
-        echo "::error::$SPECIFIER resolved but version ($RESOLVED_VERSION) != $PKG_VERSION"
-        exit 1
-      fi
-    )
-    echo "OK: $SPECIFIER resolves (version $PKG_VERSION)"
-    continue
-  fi
-
-  (
-    cd "$INSTALL_DIR"
-    node -e "
-      const specifier = process.argv[1];
-      import(specifier).then(() => {
-        // Resolution-only: modules are stubs until the engine wave lands
-        // (issue #14), so no named export is asserted here yet.
-      }).catch((err) => {
-        console.error('::error::failed to resolve', specifier);
-        console.error(err);
-        process.exit(1);
-      });
-    " "$SPECIFIER"
-  )
-  echo "OK: $SPECIFIER resolves"
-done <<< "$SUBPATHS"
+bash "$SCRIPT_DIR/resolve-exports-smoke.sh" "$INSTALL_DIR" "$PKG_NAME" "$PKG_VERSION"
 
 echo ""
 echo "check-pack: all checks passed for $PKG_NAME@$PKG_VERSION"
