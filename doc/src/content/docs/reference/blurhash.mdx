@@ -29,7 +29,8 @@ function batchBlurhashToDataUri(
 - **`encodeImageToBlurhash`** — downsamples the source with sharp, then
   feeds the raw RGBA pixels to the blurhash algorithm.
 - **`blurhashToDataUri`** — decodes a blurhash string into a small PNG,
-  base64-encoded as a `data:image/png;base64,...` URI.
+  base64-encoded as a `data:image/png;base64,...` URI. The PNG is RGB with no
+  alpha channel, because a decoded blurhash is always fully opaque.
 - **`batchBlurhashToDataUri`** — decodes many hashes at once, in bounded
   chunks, preserving input order.
 
