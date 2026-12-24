@@ -53,12 +53,13 @@ source-of-truth is `packages/zit/package.json`.
 `release.yml` with `dry_run: true` once
 (`gh workflow run release.yml -f dry_run=true`, or via the Actions tab) to
 confirm the build and `check-pack.sh` gate pass end-to-end before the first
-real tag push. `NPM_TOKEN` (the GitHub Actions repo secret used to publish)
-must be a **granular access token** with "Bypass 2FA for noninteractive
-automation" enabled — npm classic tokens (including the old "Automation" type)
-were revoked registry-wide in Dec 2025 and can no longer be created. Granular
-write tokens are capped at a 90-day expiration, so plan to rotate this secret
-periodically.
+real tag push.
+
+**Publish auth is npm trusted publishing (OIDC)** — no npm token is stored
+anywhere. The package's trusted publisher on npmjs.com must be: GitHub Actions,
+organization `zudolab`, repository `zudo-image-tweaker`, workflow
+`release.yml`, environment empty. `release.yml` refuses to publish if any
+stored npm credential is visible to the job.
 
 See `packages/zit/CHANGELOG.md` for release history.
 

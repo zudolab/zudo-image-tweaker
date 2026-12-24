@@ -1,22 +1,21 @@
 # release.yml
 #
 # Publishes @takazudo/zudo-image-tweaker (packages/zit — the only non-private
-# package in this workspace) on a v* tag push. The publish runs `npm publish`
-# directly from packages/zit/ — NOT `pnpm -r publish` — because pnpm 11's OIDC
-# token-exchange path 404s against npmjs and skips provenance (pnpm/pnpm#11513).
-# npm's classic-token `--provenance` on Node 24 (npm CLI >= 11.5.1) attaches a
-# Sigstore provenance attestation using the GitHub Actions OIDC token, without
-# requiring npmjs.com Trusted-Publishing configuration.
+# package in this workspace) on a v* tag push, with npm trusted publishing
+# (OIDC). No stored npm credential is used: npm exchanges this job's GitHub
+# OIDC token for a short-lived publish token, and accepts it only for the
+# trusted publisher configured on npmjs.com:
+#   GitHub Actions · organization zudolab · repository zudo-image-tweaker ·
+#   workflow release.yml · environment (empty)
+# The npm scope (@takazudo) does not change the GitHub owner. The publish step
+# refuses to run if a static token is present, so a successful run is evidence
+# of OIDC operation. Trusted publishing also attaches provenance automatically.
 #
-# IMPORTANT: npm classic tokens (including the old "Automation" type) were
-# revoked registry-wide in Dec 2025 and can no longer be created — see
-# https://github.blog/changelog/2025-12-09-npm-classic-tokens-revoked-session-based-auth-and-cli-token-management-now-available/
-# NPM_TOKEN must instead be a **granular access token** with "Bypass 2FA for
-# noninteractive automation" enabled (write tokens are capped at a 90-day
-# expiration by npm, so plan to rotate it): create one at
-# https://www.npmjs.com/settings/<user>/tokens/granular-access-tokens/new
-# scoped to this package with read+write publish permission. A token without
-# the 2FA-bypass flag fails unattended CI publish with an OTP/ENEEDAUTH error.
+# The publish runs `npm publish` directly from packages/zit/ — NOT
+# `pnpm -r publish` — because pnpm 11's OIDC token-exchange path 404s against
+# npmjs and skips provenance (pnpm/pnpm#11513). The npm CLI is pinned and
+# integrity-checked below (OIDC publish needs npm >= 11.5.1); the pin matches
+# zudolab/zudo-doc's NPM_CLI_PIN.
 #
 # ── dist-tag policy ──────────────────────────────────────────────────────────
 #   Tag matching *-next.*, *-beta.*, or *-rc.*  → npm dist-tag "next"
@@ -60,8 +59,8 @@ jobs:
     timeout-minutes: 20
     permissions:
       contents: read
-      # id-token: write enables npm OIDC-attested provenance via --provenance.
-      # Each published tarball carries a signed attestation linking to this run.
+      # id-token: write lets npm exchange the GitHub OIDC token for a
+      # short-lived publish token (trusted publishing) and sign provenance.
       id-token: write
     outputs:
       # Consumed by the smoke job below to know which version to poll for —
@@ -78,11 +77,29 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          # Node 24 ships npm CLI >= 11.5.1, required for `npm publish --provenance`.
           # CI (ci.yml) also runs on Node 22 — the package engines floor — for tests.
+          # No registry-url: it writes an .npmrc with a NODE_AUTH_TOKEN
+          # placeholder, and this job must carry no npm credential at all.
           node-version: 24
-          registry-url: "https://registry.npmjs.org"
           cache: pnpm
+
+      - name: Install pinned npm CLI
+        shell: bash
+        env:
+          NPM_CLI_VERSION: "11.21.1"
+          NPM_CLI_INTEGRITY: "sha512-YTzL6QBEJXyHcTu0JiUc7RKMp+mzlJtl7rGLmERaXUQeFHIMc9atdr6G9M9C8vDWbv40epoTQAzNL2/PtZVDhQ=="
+        run: |
+          set -euo pipefail
+          WORK_DIR=$(mktemp -d)
+          TARBALL=$(cd "$WORK_DIR" && npm pack "npm@$NPM_CLI_VERSION" --silent)
+          ACTUAL="sha512-$(openssl dgst -sha512 -binary "$WORK_DIR/$TARBALL" | base64 -w0)"
+          if [[ "$ACTUAL" != "$NPM_CLI_INTEGRITY" ]]; then
+            echo "::error::npm@$NPM_CLI_VERSION tarball integrity mismatch ($ACTUAL)"
+            exit 1
+          fi
+          npm install -g "$WORK_DIR/$TARBALL"
+          echo "node $(node --version), npm $(npm --version), pnpm $(pnpm --version)"
+          [[ "$(npm --version)" == "$NPM_CLI_VERSION" ]]
 
       - name: Read package.json version
         id: pkg-version
@@ -164,13 +181,39 @@ jobs:
           fi
           echo "Tag version matches package.json: $PKG_VERSION"
 
-      - name: Publish to npm
+      # A leftover stored credential would let npm silently fall back to token
+      # auth when the OIDC exchange fails, so its presence is a hard failure.
+      - name: Refuse stored npm credentials (OIDC only)
+        if: ${{ inputs.dry_run != true }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          FOUND=()
+          for NAME in NODE_AUTH_TOKEN NPM_TOKEN NPM_CONFIG__AUTH NPM_CONFIG__AUTHTOKEN npm_config__auth npm_config__authToken; do
+            if [[ -n "${!NAME:-}" ]]; then FOUND+=("env $NAME"); fi
+          done
+          for FILE in "$PWD/.npmrc" "$PWD/packages/zit/.npmrc" "$(npm config get userconfig)" "$(npm config get globalconfig)"; do
+            if [[ -f "$FILE" ]] && grep -Eq '^\s*(//[^[:space:]=]*:)?_(authToken|auth|password)\s*=\s*\S' "$FILE"; then
+              FOUND+=("credential in $FILE")
+            fi
+          done
+          if (( ${#FOUND[@]} )); then
+            echo "::error::Stored npm credential present (${FOUND[*]}). Trusted publishing must run without tokens."
+            exit 1
+          fi
+          if [[ -z "${ACTIONS_ID_TOKEN_REQUEST_URL:-}" || -z "${ACTIONS_ID_TOKEN_REQUEST_TOKEN:-}" ]]; then
+            echo "::error::No GitHub OIDC token endpoint (job lacks permissions: id-token: write)."
+            exit 1
+          fi
+          echo "No stored npm credential; OIDC token endpoint available."
+
+      - name: Publish to npm (OIDC trusted publishing)
         if: ${{ inputs.dry_run != true && startsWith(github.ref, 'refs/tags/v') }}
-        # `npm publish --provenance` (not `pnpm -r publish`) — see the header comment.
+        # `npm publish` (not `pnpm -r publish`) — see the header comment.
         # Run from the package dir so npm publishes the single public package.
+        # On an E404/ENEEDAUTH here, check the npmjs.com trusted publisher
+        # values in the header comment first.
         run: cd packages/zit && npm publish --provenance --access public --tag "$DIST_TAG"
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
 
   # Post-publish clean-room smoke (issue #56). `npm publish` above already
   # happened and is irreversible — this job is a pure alerting guard, not a

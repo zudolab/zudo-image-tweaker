@@ -103,10 +103,10 @@ the user can catch a wrong version strategy before anything is written.
 
 `.github/workflows/release.yml` triggers on `push` of any `v*` tag. It runs
 `cd packages/zit && npm publish --provenance --access public --tag "$DIST_TAG"`
-on Node 24 — **not** `pnpm -r publish` — because pnpm 11's OIDC token-exchange path
-404s against npmjs and skips provenance (see pnpm/pnpm#11513); npm's classic-token
-`--provenance` on Node 24 (npm CLI ≥ 11.5.1) attaches a Sigstore provenance
-attestation via the GitHub Actions OIDC token instead. `$DIST_TAG` is derived from
+on Node 24 with a pinned npm CLI — **not** `pnpm -r publish` — because pnpm 11's
+OIDC token-exchange path 404s against npmjs and skips provenance (see
+pnpm/pnpm#11513). Auth is npm trusted publishing (OIDC); provenance is attached
+automatically. `$DIST_TAG` is derived from
 the tag name:
 
 - Tag matching `-next.*`, `-beta.*`, or `-rc.*` → npm dist-tag **`next`**
@@ -114,15 +114,13 @@ the tag name:
 
 Prerelease consumers opt in with `pnpm add @takazudo/zudo-image-tweaker@next`.
 
-Publish auth comes from the **`NPM_TOKEN`** GitHub Actions repo secret — a
-**granular access token** with "Bypass 2FA for noninteractive automation" enabled
-(npm classic tokens, including the old "Automation" type, were revoked
-registry-wide in Dec 2025 and can no longer be created or recreated). Granular
-write tokens are capped at a 90-day expiration by npm, so this secret needs
-periodic rotation. If a Release run fails at the publish step with an
-auth/`ENEEDAUTH`/OTP error, that secret is missing, expired, or lacks the 2FA-bypass
-flag — check `gh secret list` and re-add it (`gh secret set NPM_TOKEN`) with a fresh
-token from https://www.npmjs.com/settings/<user>/tokens/granular-access-tokens/new.
+Publish auth is **npm trusted publishing (OIDC)**; no npm token secret exists or
+is read, and the workflow refuses to publish if a stored credential is visible.
+If a Release run fails at the publish step with `E404`/`ENEEDAUTH`, check the
+package's trusted publisher on npmjs.com (package → Settings → Trusted
+publishing): GitHub Actions, organization `zudolab`, repository
+`zudo-image-tweaker`, workflow `release.yml`, environment empty. Never fix it
+by adding an npm token secret.
 
 ## Step 1: Preconditions
 
