@@ -41,19 +41,16 @@ pnpm -C doc dev
 
 **Runbook**: run `/l-make-release` (optionally with `patch` / `minor` / `next` /
 `stable` / `major`). The skill drives version bumping, changelog prepending, CI
-gating, package validation (`publint` + `scripts/check-pack.sh`), tag pushing,
-and GitHub Release creation in a single guided flow — see
+gating and package validation (`publint` + `scripts/check-pack.sh`), then
+dispatches `release.yml`, which creates the `v*` tag, publishes and creates the
+GitHub Release — nobody pushes a tag by hand — see
 [`.claude/skills/l-make-release/SKILL.md`](.claude/skills/l-make-release/SKILL.md).
 
-The publish step is triggered automatically by `.github/workflows/release.yml`
-when a `v*` tag is pushed — there is no manual `npm publish`. The version
-source-of-truth is `packages/zit/package.json`.
-
-**First-release preflight**: once this repo is merged, manually dispatch
-`release.yml` with `dry_run: true` once
-(`gh workflow run release.yml -f dry_run=true`, or via the Actions tab) to
-confirm the build and `check-pack.sh` gate pass end-to-end before the first
-real tag push.
+There is no manual `npm publish`. `release.yml` publishes when dispatched on
+`main` with a `version` input (it refuses unless that commit is main's tip with
+green CI and a matching `packages/zit/package.json`), or when a person pushes a
+`v*` tag. A `dry_run: true` dispatch runs only the build and pack checks. The
+version source-of-truth is `packages/zit/package.json`.
 
 **Publish auth is npm trusted publishing (OIDC)** — no npm token is stored
 anywhere. The package's trusted publisher on npmjs.com must be: GitHub Actions,

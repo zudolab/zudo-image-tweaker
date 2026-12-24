@@ -9,7 +9,7 @@ reading to consume the package.
 
 ## Version channels
 
-Two npm dist-tags are in play, both derived automatically from the pushed tag's version string —
+Two npm dist-tags are in play, both derived automatically from the release version string —
 there is nothing to configure by hand:
 
 - **`latest`** — the default a bare `pnpm add @takazudo/zudo-image-tweaker` resolves to. Every clean
@@ -41,9 +41,9 @@ always resolves the newest build is keeping `latest` on the newest clean release
 Releases are cut with the repo-local `/l-make-release` skill
 ([`.claude/skills/l-make-release/SKILL.md`](https://github.com/zudolab/zudo-image-tweaker/blob/main/.claude/skills/l-make-release/SKILL.md)),
 which bumps the version, prepends a changelog section, waits for CI, validates the package
-(`publint` + `scripts/check-pack.sh`), pushes the `v*` tag, and creates the GitHub Release. The
+(`publint` + `scripts/check-pack.sh`), then dispatches the release workflow, which creates the `v*` tag and the GitHub Release. The
 version source-of-truth is `packages/zit/package.json`; the actual `npm publish --provenance` runs
-from `.github/workflows/release.yml`, triggered by the tag push — there is no manual `npm publish`
+from `.github/workflows/release.yml`, started by that dispatch — there is no manual `npm publish`
 step. See the root
 [README's Release section](https://github.com/zudolab/zudo-image-tweaker#release) for the full
-picture, including the first-release preflight and the npm trusted publisher (OIDC) settings.
+picture, including the npm trusted publisher (OIDC) settings.
