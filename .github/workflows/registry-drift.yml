@@ -45,6 +45,13 @@ jobs:
       contents: read
       issues: write
     steps:
+      # Only for scripts/resolve-exports-smoke.sh; the package under test
+      # comes from the registry, not this checkout.
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
       - name: Setup Node.js
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
@@ -66,43 +73,7 @@ jobs:
           INSTALLED_VERSION=$(node -p "require('./node_modules/$PKG_NAME/package.json').version")
           echo "Installed version: $INSTALLED_VERSION"
 
-          # Derive subpaths from the exports map the registry actually
-          # ships, mirroring scripts/check-pack.sh (which does the same
-          # against a local pack, not a registry install).
-          SUBPATHS=$(node -p "Object.keys(require('./node_modules/$PKG_NAME/package.json').exports).join('\n')")
-
-          echo "==> Checking: every exports subpath resolves"
-          while IFS= read -r SUBPATH; do
-            [ -z "$SUBPATH" ] && continue
-
-            if [ "$SUBPATH" = "." ]; then
-              SPECIFIER="$PKG_NAME"
-            else
-              SPECIFIER="$PKG_NAME${SUBPATH#.}"
-            fi
-
-            if [ "$SUBPATH" = "./package.json" ]; then
-              RESOLVED_VERSION=$(node -p "require('$SPECIFIER').version")
-              if [ "$RESOLVED_VERSION" != "$INSTALLED_VERSION" ]; then
-                echo "::error::$SPECIFIER resolved but version ($RESOLVED_VERSION) != $INSTALLED_VERSION"
-                exit 1
-              fi
-              echo "OK: $SPECIFIER resolves (version $INSTALLED_VERSION)"
-              continue
-            fi
-
-            node -e "
-              const specifier = process.argv[1];
-              import(specifier).then(() => {
-                // Resolution-only, same scope as check-pack.sh.
-              }).catch((err) => {
-                console.error('::error::failed to resolve', specifier);
-                console.error(err);
-                process.exit(1);
-              });
-            " "$SPECIFIER"
-            echo "OK: $SPECIFIER resolves"
-          done <<< "$SUBPATHS"
+          bash "$GITHUB_WORKSPACE/scripts/resolve-exports-smoke.sh" "$WORK_DIR" "$PKG_NAME" "$INSTALLED_VERSION"
 
           echo ""
           echo "registry-drift: all checks passed for $PKG_NAME@$INSTALLED_VERSION"
