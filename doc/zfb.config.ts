@@ -25,17 +25,11 @@ export default defineConfig(
     llmsTxt: true,
     imageEnlarge: true,
     dynamicPageTransition: true,
-    claudeResources: {
-      claudeDir: "../.claude",
-      projectRoot: ".",
-      scanRoot: "..",
-    },
-    defaultLocaleOnlyPrefixes: [
-      "/docs/claude-md/",
-      "/docs/claude-skills/",
-      "/docs/claude-agents/",
-      "/docs/claude-commands/",
+    chromeBindingsModule: "./src/chrome-bindings.ts",
+    docSources: [
+      { id: "claude", preset: "claude-code", root: "../.claude", scanRoot: ".." },
     ],
+    defaultLocaleOnlyPrefixes: ["/docs/claude/"],
     headerNav: [
       {
         label: "Getting Started",

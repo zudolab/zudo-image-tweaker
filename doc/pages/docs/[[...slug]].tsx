@@ -1,43 +1,21 @@
-// Locked manifest (#2653 Decision 4): a SELF-CONTAINED doc-route stub retained
-// for explicit host route ownership. zfb also serves package-injected dynamic
-// routes in dev. This stub reconstructs the doc route from scratch using ONLY the
-// sanctioned package entrypoints — no `pages/lib`, no `@/config`:
-//   1. the `virtual:zudo-doc-route-context` virtual module (serializable
-//      settings/translations/tagVocabulary/colorSchemes payload),
-//   2. `@takazudo/zudo-doc/route-context` (`createRouteContext`),
-//   3. `@takazudo/zudo-doc/chrome` (`createChrome`), and
-//   4. `virtual:zudo-doc-chrome-bindings` (the host-callables channel).
-// The bindings import is unconditional: the routes plugin supplies an empty
-// object when `chromeBindingsModule` is unset, while configured projects get
-// their MDX/chrome bindings without editing this stub.
-// Makes `/docs/getting-started/` return 200 in BOTH `zfb dev` and `zfb build`.
-// The route-injection build test covers the corresponding package-owned route;
-// this kept file remains the explicit host-owned seam.
-//
-// docHistory note: when the docHistory feature is selected, the generator
-// patches this file to statically import DocHistory from
-// "@takazudo/zudo-doc/doc-history" and merge it over chromeBindings in
-// createChrome's hostBindings (second) argument —
-// DocHistory's chrome-derive default is a no-op stub (unlike
-// DesignTokenPanelBootstrap server boundary, which the package auto-defaults), so without
-// that patch the doc-history button never hydrates on this route.
-
-import type { JSX } from "@takazudo/zfb/zudo-react/jsx-runtime";
+// Keep paths visible to ZFB's route scanner and use the same bindings as injected routes.
+import type { DocPageBaseProps } from "@takazudo/zudo-doc/doc-page-props";
+import type { PageContext, PathsContext, StaticPropsContext } from "@takazudo/zfb/content";
 import { routeContext } from "virtual:zudo-doc-route-context";
 import {
-  createRouteContext,
+  getDocPageStaticProps,
   type RouteContextPayload,
 } from "@takazudo/zudo-doc/route-context";
-import { createChrome } from "@takazudo/zudo-doc/chrome";
+import { createChromeLoader } from "@takazudo/zudo-doc/chrome";
 import { chromeBindings } from "virtual:zudo-doc-chrome-bindings";
 
 const ctx = routeContext as unknown as RouteContextPayload;
-const routeCtx = createRouteContext(ctx);
-const { renderDocPage } = createChrome(routeCtx, chromeBindings);
+const loadPage = createChromeLoader(ctx, chromeBindings);
 
 export const frontmatter = { title: "Docs" };
 
-export function paths(): Array<{ params: { slug: string[] }; props: unknown }> {
+export async function paths({ content }: PathsContext) {
+  const { routeCtx } = await loadPage(content);
   const locale = routeCtx.defaultLocale;
   const source = routeCtx.resolveNavSource(locale, undefined);
   return routeCtx.buildDocRouteEntries({
@@ -50,11 +28,13 @@ export function paths(): Array<{ params: { slug: string[] }; props: unknown }> {
   }));
 }
 
-type PageArgs = { params: { slug: string[] } } & Record<string, unknown>;
+export const getStaticProps = (context: StaticPropsContext) =>
+  getDocPageStaticProps(context, ctx.settings);
 
-export default function DocsPage(props: PageArgs): JSX.Element {
-  return renderDocPage(props as never, {
-    locale: routeCtx.defaultLocale,
-    docHistoryContentDir: routeCtx.settings.docsDir,
+export default async function DocsPage(props: DocPageBaseProps, { content }: PageContext) {
+  const { chrome } = await loadPage(content);
+  return chrome.renderDocPage(props, {
+    locale: ctx.settings.defaultLocale,
+    docHistoryContentDir: ctx.settings.docsDir,
   });
 }
