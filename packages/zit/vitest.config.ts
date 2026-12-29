@@ -1,6 +1,14 @@
 import { defineConfig, mergeConfig } from 'vitest/config';
 import viteConfig from './vite.config';
 
+// Each of these suites runs the offline model with four native inference
+// threads. Keep them out of the regular pool so they cannot starve timed
+// HEIC decoding on small CI runners, and run only one model suite at a time.
+const inferenceTests = [
+  'src/product-photo/__tests__/remove-background.test.ts',
+  'src/product-photo/__tests__/strands.test.ts',
+];
+
 export default mergeConfig(
   viteConfig,
   defineConfig({
@@ -24,7 +32,7 @@ export default mergeConfig(
             name: 'server',
             environment: 'node',
             include: ['src/**/*.test.ts'],
-            exclude: ['src/browser/**'],
+            exclude: ['src/browser/**', ...inferenceTests],
           },
         },
         {
@@ -33,6 +41,16 @@ export default mergeConfig(
             name: 'browser',
             environment: 'jsdom',
             include: ['src/browser/**/*.test.ts'],
+          },
+        },
+        {
+          extends: true,
+          test: {
+            name: 'inference',
+            environment: 'node',
+            include: inferenceTests,
+            sequence: { groupOrder: 1 },
+            maxWorkers: 1,
           },
         },
       ],
