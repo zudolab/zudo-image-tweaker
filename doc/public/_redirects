@@ -1,0 +1,9 @@
+# Preserve links generated before the Claude Code docSources migration.
+/docs/claude-md /docs/claude/instructions/ 301
+/docs/claude-md/ /docs/claude/instructions/ 301
+/docs/claude-md/root /docs/claude/instructions/ 301
+/docs/claude-md/root/ /docs/claude/instructions/ 301
+/docs/claude-md/doc /docs/claude/instructions/doc/ 301
+/docs/claude-md/doc/ /docs/claude/instructions/doc/ 301
+/docs/claude-skills /docs/claude/skills/ 301
+/docs/claude-skills/* /docs/claude/skills/:splat 301

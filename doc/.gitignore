@@ -29,3 +29,6 @@ pnpm-debug.log*
 .claude/skills/doc-wisdom/docs
 .codex/skills/doc-wisdom/SKILL.md
 .codex/skills/doc-wisdom/docs
+
+# Generated from CLAUDE.md and .claude by the claude-code doc source.
+/src/content/docs/claude/
