@@ -1,9 +1,12 @@
 import { defineConfig, mergeConfig } from 'vitest/config';
 import viteConfig from './vite.config';
 
-// Each of these suites runs the offline model with four native inference
-// threads. Keep them out of the regular pool so they cannot starve timed
-// HEIC decoding on small CI runners, and run only one model suite at a time.
+// The gain-map test decodes HEIC twice within the default five seconds.
+// Give it its own group between the regular pool (including the DOM boundary
+// compiler checks) and model inference so neither competes for CPU.
+const realSipsTest = 'src/calibrate/__tests__/real-sips.test.ts';
+
+// Each model suite uses four native inference threads. Run one at a time.
 const inferenceTests = [
   'src/product-photo/__tests__/remove-background.test.ts',
   'src/product-photo/__tests__/strands.test.ts',
@@ -32,7 +35,7 @@ export default mergeConfig(
             name: 'server',
             environment: 'node',
             include: ['src/**/*.test.ts'],
-            exclude: ['src/browser/**', ...inferenceTests],
+            exclude: ['src/browser/**', realSipsTest, ...inferenceTests],
           },
         },
         {
@@ -46,10 +49,19 @@ export default mergeConfig(
         {
           extends: true,
           test: {
+            name: 'real-sips',
+            environment: 'node',
+            include: [realSipsTest],
+            sequence: { groupOrder: 1 },
+          },
+        },
+        {
+          extends: true,
+          test: {
             name: 'inference',
             environment: 'node',
             include: inferenceTests,
-            sequence: { groupOrder: 1 },
+            sequence: { groupOrder: 2 },
             maxWorkers: 1,
           },
         },
