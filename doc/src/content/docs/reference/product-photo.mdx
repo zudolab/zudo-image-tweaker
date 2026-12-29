@@ -43,13 +43,17 @@ type ImageInput = string | Buffer;
 
 ## Optional peer dependency
 
-`removeBackground` dynamic-imports `@imgly/background-removal-node`, an
-ONNX-based ML model (~80MB download on first use), so consumers who never
-call it never pay that cost. Install it only if you use `removeBackground`:
+Install the optional CPU inference runtime for `removeBackground`:
 
 ```sh
-pnpm add @imgly/background-removal-node
+pnpm add @huggingface/transformers@4.4.0
 ```
+
+When migrating from 0.1.4, remove `@imgly/background-removal-node` if unused elsewhere.
+The function signature is unchanged. The bundled U²-NetP model runs offline and
+can change cutout boundaries. Check thin cables and cluttered backgrounds.
+It estimates foreground coverage, so it cannot reliably recover the opacity of
+translucent objects such as glass. Existing transparent input stays transparent.
 
 ```ts
 interface OptionalPeerMissingError extends Error {
@@ -63,14 +67,13 @@ carrying `code: 'ERR_OPTIONAL_PEER_MISSING'` and a message that includes the
 install command, matching the `OptionalPeerMissingError` shape above. The
 detection walks the error's `cause` chain (up to 5 levels) looking for a
 Node module-resolution failure whose missing specifier is exactly
-`@imgly/background-removal-node` — so a missing *transitive* dependency of
+`@huggingface/transformers` — so a missing *transitive* dependency of
 the peer (e.g. one of its own native bindings) surfaces as its own distinct
 error instead of being misreported as "the peer itself isn't installed."
 :::
 
 See [Security & Heavy Dependencies](../guides/security-and-heavy-deps.mdx)
-for what the ~80MB model download means for constrained or cold-start
-environments, and [Installation](../getting-started/installation.mdx) for
+for package size and offline behavior, and [Installation](../getting-started/installation.mdx) for
 the general optional-peer pattern this package uses.
 
 ## Options

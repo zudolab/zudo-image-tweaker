@@ -33,13 +33,27 @@ Each link above goes to that module's reference page on the
 
 ## Optional peer dependencies
 
-`@imgly/background-removal-node`, `exifr`, and `heic2any` are optional peer
+`@huggingface/transformers`, `exifr`, and `heic2any` are optional peer
 dependencies, dynamically imported only by the modules that need them
-(`product-photo` uses `@imgly/background-removal-node`; `browser` uses both
+(`product-photo` uses `@huggingface/transformers`; `browser` uses both
 `exifr` and `heic2any`). Install them only if you use those modules. `/exif`
 has no optional peer dependency — it parses the raw EXIF buffer directly.
 `/heif`'s HEIC decoder (`heic-decode`) is a regular dependency and is always
 installed.
+
+### Background removal migration
+
+For `removeBackground`, install `@huggingface/transformers@4.4.0` and remove
+`@imgly/background-removal-node` if nothing else uses it. Existing calls still accept
+a Buffer, path or URL and return an RGBA PNG Buffer. The new model can produce
+different edges, especially on fine cables, translucent glass and cluttered scenes.
+Review existing cutouts before relying on pixel equivalence.
+
+The package includes the 4,625,535-byte U²-NetP model (about 4.26 MB compressed)
+even without the optional peer. CPU inference loads it locally on first use and
+reuses the session. Only explicit remote input URLs fetch images. Keep the
+`model/` directory alongside `dist/` if repackaging. The MIT library ships the
+weights under [Apache-2.0](model/LICENSE) with [attribution and conversion details](model/NOTICE).
 
 ## Security notes
 

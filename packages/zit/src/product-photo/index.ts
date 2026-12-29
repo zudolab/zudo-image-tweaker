@@ -1,5 +1,4 @@
-import path from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { segment } from './segment.js';
 import sharp from 'sharp';
 import type { Color as SharpColor, OverlayOptions, Sharp } from 'sharp';
 import { generateShadowLayers } from './shadow.js';
@@ -23,7 +22,7 @@ const JPEG_QUALITY = 90;
 const TRANSPARENT = { r: 0, g: 0, b: 0, alpha: 0 } as const;
 
 // npm package name of the optional peer; also used to build the install-command message.
-const IMGLY_PACKAGE = '@imgly/background-removal-node';
+const TRANSFORMERS = '@huggingface/transformers';
 
 export type ImageInput = string | Buffer;
 
@@ -59,28 +58,22 @@ export interface ComposeProductPhotoResult {
 /**
  * Remove the background from a product image, returning an RGBA PNG buffer.
  *
- * Dynamic-imports the optional peer dependency `@imgly/background-removal-node`
- * (an ONNX-based ML model, ~80MB download on first use) so consumers who
- * never call this function never pay that cost. Accepts a file path,
- * a Buffer, or a URL. Throws an error with `code: 'ERR_OPTIONAL_PEER_MISSING'`
- * when the optional peer isn't installed.
+ * Inference uses the bundled U²-NetP model and the optional Transformers.js
+ * peer. Only an explicit remote input URL requires a network request.
  */
 export async function removeBackground(input: ImageInput | URL): Promise<Buffer> {
-  const imgly = await loadImgly();
-  const source = await toImageSource(input);
-  const resultBlob = await imgly.removeBackground(source);
-  const arrayBuffer = await resultBlob.arrayBuffer();
-  return Buffer.from(arrayBuffer);
+  const runtime = await loadTransformers();
+  return segment(input, runtime);
 }
 
-async function loadImgly(): Promise<typeof import('@imgly/background-removal-node')> {
+async function loadTransformers(): Promise<typeof import('@huggingface/transformers')> {
   try {
-    return await import('@imgly/background-removal-node');
+    return await import('@huggingface/transformers');
   } catch (err) {
     if (!isModuleNotFoundError(err)) throw err;
     const message =
-      `Optional peer dependency "${IMGLY_PACKAGE}" is not installed. ` +
-      `Install it with: npm install ${IMGLY_PACKAGE} (or pnpm add / yarn add ${IMGLY_PACKAGE}).`;
+      `Optional peer dependency "${TRANSFORMERS}" is not installed. ` +
+      `Install it with: npm install ${TRANSFORMERS}@4.4.0.`;
     const peerError = new Error(message) as OptionalPeerMissingError;
     peerError.code = 'ERR_OPTIONAL_PEER_MISSING';
     throw peerError;
@@ -102,27 +95,10 @@ function isModuleNotFoundError(err: unknown): boolean {
   let current: unknown = err;
   for (let depth = 0; depth < 5 && current instanceof Error; depth++) {
     const match = current.message.match(NOT_FOUND_SPECIFIER_PATTERN);
-    if (match?.[1] === IMGLY_PACKAGE) return true;
+    if (match?.[1] === TRANSFORMERS) return true;
     current = current.cause;
   }
   return false;
-}
-
-// imgly sniffs a Blob's MIME type and rejects a bare Buffer ("Unsupported format"),
-// and only decodes these three; anything else is re-encoded to PNG first.
-const IMGLY_MIME_BY_FORMAT: Record<string, string> = {
-  png: 'image/png',
-  jpeg: 'image/jpeg',
-  webp: 'image/webp',
-};
-
-async function toImageSource(input: ImageInput | URL): Promise<Blob | URL | string> {
-  if (input instanceof URL) return input;
-  if (!Buffer.isBuffer(input)) return pathToFileURL(path.resolve(input)).href;
-  const { format } = await sharp(input).metadata();
-  const mime = format ? IMGLY_MIME_BY_FORMAT[format] : undefined;
-  if (mime) return new Blob([new Uint8Array(input)], { type: mime });
-  return new Blob([new Uint8Array(await sharp(input).png().toBuffer())], { type: 'image/png' });
 }
 
 /**

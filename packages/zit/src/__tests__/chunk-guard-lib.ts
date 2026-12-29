@@ -21,7 +21,7 @@ import { dirname, resolve } from 'node:path';
 export const FORBIDDEN_BARE_SPECIFIERS = [
   'sharp',
   'heic-decode',
-  '@imgly/background-removal-node',
+  '@huggingface/transformers',
   'fs',
   'path',
   'child_process',
