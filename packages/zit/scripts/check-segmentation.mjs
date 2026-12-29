@@ -80,6 +80,28 @@ for (const [name, s] of Object.entries(subjects)) {
       .toBuffer({ resolveWithObject: true });
     assert.equal(info.width, w);
     assert.equal(info.height, h);
+    if (name === 'cable') {
+      // Score the exposed lead separately so a perfect body cannot mask a missing wire.
+      let total = 0,
+        retained = 0,
+        spill = 0,
+        sum = 0;
+      for (let i = 0; i < n; i++) {
+        if (i % w < 290) continue;
+        if (gt[i] >= 128) {
+          total++;
+          sum += data[i];
+          if (data[i] >= 128) retained++;
+        } else if (data[i] >= 128) spill++;
+      }
+      const recall = retained / total;
+      const precision = retained / (retained + spill);
+      console.log(bg, { total, retained, spill, meanAlpha: (sum / total).toFixed(2) });
+      assert(total > 1000, 'Missing exposed cable in reference');
+      assert(recall >= 0.95, 'Lost more than 5% of exposed cable');
+      assert(precision >= 0.95, 'Excess background near exposed cable');
+      assert(sum / total >= 220, 'Cable faded despite mask overlap');
+    }
     const iou = score(data, gt);
     const error = edge(data, gt);
     console.log(name, bg, { iou: iou.toFixed(3), edgeError: error.toFixed(3), ms });

@@ -1,3 +1,4 @@
+import { retainStrands } from './strands.js';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
@@ -52,6 +53,7 @@ function normalize(pixels: Buffer) {
 // Refine only uncertain pixels using a local color-weighted average of the
 // predicted mask. This keeps high-contrast boundaries sharp after upscaling.
 function refine(mask: Buffer, rgba: Buffer, width: number, height: number) {
+  const refined = Buffer.allocUnsafe(mask.length);
   for (let i = 0; i < mask.length; i++) {
     let alpha = mask[i];
     const offset = i * 4;
@@ -75,8 +77,9 @@ function refine(mask: Buffer, rgba: Buffer, width: number, height: number) {
       }
       alpha = Math.max(0, Math.min(255, Math.round((sum / weights - 127.5) * 1.7 + 127.5)));
     }
-    rgba[offset + 3] = Math.round((rgba[offset + 3] * alpha) / 255);
+    refined[i] = alpha;
   }
+  return refined;
 }
 
 export async function segment(input: Buffer | string | URL, runtime: Runtime): Promise<Buffer> {
@@ -113,6 +116,10 @@ export async function segment(input: Buffer | string | URL, runtime: Runtime): P
     .greyscale()
     .raw()
     .toBuffer();
-  refine(mask, data, width, height);
+  const refined = refine(mask, data, width, height);
+  const foreground = retainStrands(refined, data, width, height);
+  for (let i = 0; i < foreground.length; i++) {
+    data[4 * i + 3] = Math.round((data[4 * i + 3] * foreground[i]) / 255);
+  }
   return sharp(data, { raw }).png().toBuffer();
 }
