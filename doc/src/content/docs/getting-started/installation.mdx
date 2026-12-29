@@ -26,8 +26,8 @@ yarn add @takazudo/zudo-image-tweaker
 
 :::
 
-`sharp` is the only regular (always-installed) native dependency. `@imgly/background-removal-node`
-(used by `/product-photo`), `exifr`, and `heic2any` (both used by `/browser`) are optional peer
+`sharp` is the only regular (always-installed) native dependency. `@huggingface/transformers@4.4.0`
+(used by `removeBackground` only), `exifr`, and `heic2any` (both used by `/browser`) are optional peer
 dependencies, dynamic-imported only by the modules that need them — install them only if you use
 those modules. See [Security & Heavy Dependencies](../guides/security-and-heavy-deps.mdx) for what
 each one costs.

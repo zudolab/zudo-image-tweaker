@@ -1,12 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
 
-const IMGLY_PACKAGE = '@imgly/background-removal-node';
+const TRANSFORMERS = '@huggingface/transformers';
 
 describe('removeBackground optional peer contract', () => {
   it('throws ERR_OPTIONAL_PEER_MISSING when the optional peer is not installed', async () => {
     vi.resetModules();
-    vi.doMock(IMGLY_PACKAGE, () => {
-      const err = new Error(`Cannot find package '${IMGLY_PACKAGE}'`);
+    vi.doMock(TRANSFORMERS, () => {
+      const err = new Error(`Cannot find package '${TRANSFORMERS}'`);
       (err as NodeJS.ErrnoException).code = 'ERR_MODULE_NOT_FOUND';
       throw err;
     });
@@ -15,17 +15,17 @@ describe('removeBackground optional peer contract', () => {
 
     await expect(removeBackground(Buffer.from('fake'))).rejects.toMatchObject({
       code: 'ERR_OPTIONAL_PEER_MISSING',
-      message: expect.stringMatching(/npm install @imgly\/background-removal-node/),
+      message: expect.stringMatching(/npm install @huggingface\/transformers/),
     });
 
-    vi.doUnmock(IMGLY_PACKAGE);
+    vi.doUnmock(TRANSFORMERS);
     vi.resetModules();
   });
 
   it('also detects a missing module via the error message when `code` is absent', async () => {
     vi.resetModules();
-    vi.doMock(IMGLY_PACKAGE, () => {
-      throw new Error(`Cannot find module '${IMGLY_PACKAGE}'`);
+    vi.doMock(TRANSFORMERS, () => {
+      throw new Error(`Cannot find module '${TRANSFORMERS}'`);
     });
 
     const { removeBackground } = await import('../index.js');
@@ -34,17 +34,17 @@ describe('removeBackground optional peer contract', () => {
       code: 'ERR_OPTIONAL_PEER_MISSING',
     });
 
-    vi.doUnmock(IMGLY_PACKAGE);
+    vi.doUnmock(TRANSFORMERS);
     vi.resetModules();
   });
 
   it('does not misclassify a missing transitive dependency of the peer as the peer itself missing', async () => {
     vi.resetModules();
-    vi.doMock(IMGLY_PACKAGE, () => {
+    vi.doMock(TRANSFORMERS, () => {
       // e.g. one of the peer's own native bindings failed to resolve — a distinct,
       // actionable installation/platform failure, not "the peer isn't installed".
       const err = new Error(
-        `Cannot find package 'onnxruntime-node' imported from .../${IMGLY_PACKAGE}/dist/index.mjs`,
+        `Cannot find package 'onnxruntime-node' imported from .../${TRANSFORMERS}/dist/index.mjs`,
       );
       (err as NodeJS.ErrnoException).code = 'ERR_MODULE_NOT_FOUND';
       throw err;
@@ -61,13 +61,13 @@ describe('removeBackground optional peer contract', () => {
 
     expect((caught as { code?: string } | undefined)?.code).not.toBe('ERR_OPTIONAL_PEER_MISSING');
 
-    vi.doUnmock(IMGLY_PACKAGE);
+    vi.doUnmock(TRANSFORMERS);
     vi.resetModules();
   });
 
   it('re-throws unrelated import errors unchanged (not mapped to ERR_OPTIONAL_PEER_MISSING)', async () => {
     vi.resetModules();
-    vi.doMock(IMGLY_PACKAGE, () => {
+    vi.doMock(TRANSFORMERS, () => {
       throw new Error('unexpected boom');
     });
 
@@ -90,67 +90,80 @@ describe('removeBackground optional peer contract', () => {
       .map((e) => e.message);
     expect(messages.some((m) => m.includes('unexpected boom'))).toBe(true);
 
-    vi.doUnmock(IMGLY_PACKAGE);
+    vi.doUnmock(TRANSFORMERS);
     vi.resetModules();
   });
 });
 
-describe('removeBackground input handling', () => {
-  async function capturedSourceFor(input: Buffer): Promise<unknown> {
-    vi.resetModules();
-    const spy = vi.fn(async () => new Blob([Buffer.from('out')], { type: 'image/png' }));
-    vi.doMock(IMGLY_PACKAGE, () => ({ removeBackground: spy }));
+describe('offline U²-NetP', () => {
+  it('ships the reviewed graph and model notices', async () => {
+    const { readFile } = await import('node:fs/promises');
+    const { createHash } = await import('node:crypto');
+    const dir = new URL('../../../model/', import.meta.url);
+    const model = await readFile(new URL('onnx/model.onnx', dir));
+    const digest = createHash('sha256').update(model).digest('hex');
+    expect(model.length).toBe(4625535);
+    expect(digest).toBe('4388c5f84eb792d74a77e715c111822b93edf1d5c75360b7ffa8fc09097c11a1');
+    expect(await readFile(new URL('NOTICE', dir), 'utf8')).toContain(digest);
+    expect(await readFile(new URL('LICENSE', dir), 'utf8')).toContain('Apache License');
+  });
+
+  it('only fetches the supplied image URL and propagates a failed response', async () => {
+    const { removeBackground } = await import('../index.js');
+    const url = new URL('https://example.invalid/product.jpg');
+    const request = vi.fn(async () => new Response(null, { status: 404 }));
+    vi.stubGlobal('fetch', request);
     try {
-      const { removeBackground } = await import('../index.js');
-      await removeBackground(input);
+      await expect(removeBackground(url)).rejects.toThrow('HTTP 404');
+      expect(request).toHaveBeenCalledExactlyOnceWith(url);
     } finally {
-      vi.doUnmock(IMGLY_PACKAGE);
-      vi.resetModules();
+      vi.unstubAllGlobals();
     }
-    return (spy.mock.calls[0] as unknown[])[0];
-  }
-
-  it('passes a Buffer to imgly as a Blob typed with its detected MIME', async () => {
-    const sharp = (await import('sharp')).default;
-    const jpeg = await sharp({
-      create: { width: 8, height: 8, channels: 3, background: { r: 0, g: 0, b: 255 } },
-    })
-      .jpeg()
-      .toBuffer();
-
-    const source = await capturedSourceFor(jpeg);
-    expect(source).toBeInstanceOf(Blob);
-    expect((source as Blob).type).toBe('image/jpeg');
   });
 
-  it('re-encodes formats imgly cannot decode to a PNG Blob', async () => {
-    const sharp = (await import('sharp')).default;
-    const tiff = await sharp({
-      create: { width: 8, height: 8, channels: 3, background: { r: 0, g: 255, b: 0 } },
-    })
-      .tiff()
-      .toBuffer();
-
-    const source = await capturedSourceFor(tiff);
-    expect((source as Blob).type).toBe('image/png');
-    const head = Buffer.from(await (source as Blob).arrayBuffer()).subarray(0, 8);
-    expect(head.equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))).toBe(true);
-  });
-});
-
-// Gated behind RUN_ML_TESTS=1 — downloads ~80MB of ONNX models on first run.
-// NEVER enabled by default or in CI; opt-in only for local, manual verification.
-describe.skipIf(process.env.RUN_ML_TESTS !== '1')('removeBackground (real ML path)', () => {
-  it('removes the background from a real image using the ONNX model', async () => {
+  it('segments a synthetic product from buffers, paths and file URLs, preserving alpha', async () => {
+    const { mkdtemp, rm } = await import('node:fs/promises');
+    const { tmpdir } = await import('node:os');
+    const { join } = await import('node:path');
+    const { pathToFileURL } = await import('node:url');
     const sharp = (await import('sharp')).default;
     const { removeBackground } = await import('../index.js');
-    const input = await sharp({
-      create: { width: 64, height: 64, channels: 3, background: { r: 255, g: 0, b: 0 } },
-    })
-      .png()
-      .toBuffer();
-
-    const result = await removeBackground(input);
-    expect(Buffer.isBuffer(result)).toBe(true);
-  });
+    const folder = await mkdtemp(join(tmpdir(), 'zit-segment-'));
+    const file = join(folder, 'product photo.tiff');
+    const offline = vi.fn(() => {
+      throw new Error('unexpected network request');
+    });
+    vi.stubGlobal('fetch', offline);
+    try {
+      const input = sharp(
+        Buffer.from(`<svg width="320" height="256" xmlns="http://www.w3.org/2000/svg">
+        <rect width="320" height="256" fill="white"/>
+        <rect x="105" y="45" width="110" height="190" rx="20" fill="#147593"/>
+        <rect x="135" y="20" width="50" height="35" fill="#303030"/></svg>`),
+      );
+      await input.clone().tiff().toFile(file);
+      for (const source of [await input.clone().jpeg().toBuffer(), file, pathToFileURL(file)]) {
+        const output = sharp(await removeBackground(source));
+        expect(await output.metadata()).toMatchObject({
+          width: 320,
+          height: 256,
+          channels: 4,
+          format: 'png',
+        });
+        const alpha = await output.extractChannel(3).raw().toBuffer();
+        expect(alpha[0]).toBeLessThan(10);
+        expect(alpha[128 * 320 + 160]).toBeGreaterThan(240);
+      }
+      const translucent = await input.clone().removeAlpha().ensureAlpha(0.5).png().toBuffer();
+      const mask = await sharp(await removeBackground(translucent))
+        .extractChannel(3)
+        .raw()
+        .toBuffer();
+      expect(mask[128 * 320 + 160]).toBeLessThanOrEqual(128);
+      expect(offline).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+      await rm(folder, { recursive: true, force: true });
+    }
+  }, 30000);
 });

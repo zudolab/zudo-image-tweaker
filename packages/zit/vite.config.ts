@@ -42,7 +42,7 @@ export default defineConfig({
         'blurhash',
         'xxhash-wasm',
         'heic-decode',
-        '@imgly/background-removal-node',
+        '@huggingface/transformers',
         'exifr',
         'heic2any',
         /^node:/,

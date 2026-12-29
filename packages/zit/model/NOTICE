@@ -1,0 +1,35 @@
+U²-NetP model weights • Apache License 2.0 (see LICENSE in this directory)
+
+Xuebin Qin, Zichen Zhang, Chenyang Huang, Masood Dehghan, Osmar R. Zaiane
+and Martin Jagersand. U²-Net: Going Deeper with Nested U-Structure for
+Salient Object Detection. Pattern Recognition 106, 107404 (2020).
+https://doi.org/10.1016/j.patcog.2020.107404
+
+Source and terms
+https://github.com/xuebinqin/U-2-Net/tree/ac7e1c817ecab7c7dff5ce6b1abba61cd213ff29
+https://github.com/xuebinqin/U-2-Net/issues/208#issuecomment-847883906
+The author confirms the repository license applies to released models.
+The authors identify DUTS as the training dataset. Its separate terms
+are outside the model license. No training data is included here.
+https://github.com/xuebinqin/U-2-Net/issues/208#issuecomment-848093240
+https://saliencydetection.net/duts/
+
+Modifications by the zudo-image-tweaker project
+Converted the authors' original u2netp.pth weights to an FP32 ONNX graph
+(opset 17, IR 9) with fixed 1×3×320×320 RGB input and only the fused
+saliency output. Added local configuration. No retraining or quantization.
+This model retains Apache-2.0 terms independently of the MIT library.
+
+Reproduction from the project repository
+Download u2netp.pth from the authors' README link
+https://drive.google.com/file/d/1rbSTGKAE-MTxBYHd-51l2hMOQPT_7EPy/view
+Use Python 3.12 with numpy 2.3.5, onnx 1.24.0, protobuf 7.37.1 and
+ml_dtypes 0.7.0. The offline converter checks both digests and requires
+a new destination file. It is not part of installation or inference.
+
+python scripts/convert-u2netp.py u2netp.pth rebuilt.onnx
+cmp rebuilt.onnx packages/zit/model/onnx/model.onnx
+
+SHA-256
+e7567cde013fb64813973ce6e1ecc25a80c05c3ca7adbc5a54f3c3d90991b854  u2netp.pth
+4388c5f84eb792d74a77e715c111822b93edf1d5c75360b7ffa8fc09097c11a1  onnx/model.onnx

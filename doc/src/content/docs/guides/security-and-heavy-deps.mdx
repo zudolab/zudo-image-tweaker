@@ -1,6 +1,6 @@
 ---
 title: Security & Heavy Dependencies
-description: The heic-decode trusted-input warning and the ONNX model download behind /product-photo.
+description: The heic-decode trusted-input warning and the offline ONNX model behind /product-photo.
 sidebar_position: 3
 ---
 
@@ -19,16 +19,17 @@ defense-in-depth, not a substitute for trusting the source. This mirrors the war
 package's own [README](https://github.com/zudolab/zudo-image-tweaker/blob/main/packages/zit/README.md#security-notes);
 bump `heic-decode` once its bundled `libheif-js` reaches 1.22.0 or later.
 
-## `/product-photo`'s background-removal model: ~80MB, opt-in
+## Background removal runs locally
 
-`@imgly/background-removal-node` is an **optional peer dependency** — install it only if you call
-`/product-photo`'s background-removal function. It's dynamic-imported lazily, so a consumer who
-never calls that function never pays for it, even if the package happens to be installed.
+The package includes U²-NetP (4,625,535 bytes, about 4.26 MB compressed). The model is
+licensed under Apache-2.0. See [model notices and conversion checksums](https://github.com/zudolab/zudo-image-tweaker/blob/main/packages/zit/model/NOTICE).
+The optional `@huggingface/transformers@4.4.0` peer brings a native ONNX runtime.
+Its CPU binaries are sufficient. The workspace skips optional CUDA downloads.
 
-The first time it actually runs, it downloads an **ONNX machine-learning model (~80MB)** to perform
-the segmentation. Plan for that download in constrained, offline, or cold-start-sensitive
-environments (serverless functions, CI sandboxes without network egress) — either warm the model
-cache ahead of time or avoid calling `/product-photo` in those contexts.
+`removeBackground` loads the model on the first call and caches the inference session
+in memory. Local files and buffers work offline. A remote URL fetches that input from
+its host, so supply only trusted URLs. Images are processed locally. Keep the packaged
+`model/` directory beside `dist/` in deployment bundles.
 
 ## The other optional peers
 
@@ -37,5 +38,5 @@ pipeline uses `heic2any` to transcode HEIC/HEIF blobs and `exifr` to read EXIF d
 `File`/`Blob` in the browser, where `sharp` isn't available. (`/exif` itself doesn't import `exifr`
 — it reads EXIF straight out of the buffer `sharp`'s own metadata already gives it.) Both follow the
 same `peerDependencies` + `peerDependenciesMeta.<name>.optional: true` pattern as
-`@imgly/background-removal-node`: install them only if you use `/browser` — see
+`@huggingface/transformers`: install them only if you use `/browser` — see
 [Installation](../getting-started/installation.mdx).
