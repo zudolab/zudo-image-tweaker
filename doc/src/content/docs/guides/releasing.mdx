@@ -38,12 +38,16 @@ always resolves the newest build is keeping `latest` on the newest clean release
 
 ## Release runbook
 
-Releases are cut with the repo-local `/l-make-release` skill
-([`.claude/skills/l-make-release/SKILL.md`](https://github.com/zudolab/zudo-image-tweaker/blob/main/.claude/skills/l-make-release/SKILL.md)),
-which bumps the version, prepends a changelog section, waits for CI, validates the package
-(`publint` + `scripts/check-pack.sh`), then dispatches the release workflow, which creates the `v*` tag and the GitHub Release. The
-version source-of-truth is `packages/zit/package.json`; the actual `npm publish --provenance` runs
-from `.github/workflows/release.yml`, started by that dispatch — there is no manual `npm publish`
-step. See the root
+Releases are cut with the repo-local `l-release` skill
+([`.agents/skills/l-release/SKILL.md`](https://github.com/zudolab/zudo-image-tweaker/blob/main/.agents/skills/l-release/SKILL.md);
+`/l-make-release` is its older name and takes the same arguments). It audits the candidate, brings the
+version bump and the changelog section to `main` in a pull request, waits for CI, validates the package
+(`publint` + `scripts/check-pack.sh`), then dispatches the release workflow with the version and the
+full SHA of the verified commit. The workflow creates the `v*` tag, publishes and creates the GitHub Release.
+
+The version source-of-truth is `packages/zit/package.json`; the actual `npm publish --provenance` runs
+from `.github/workflows/release.yml` — there is no manual `npm publish` step. The workflow refuses to
+publish when its run is for another commit than the verified one, when that commit is not on `main` with
+green CI, or when the tag or the npm version already belongs to another commit. See the root
 [README's Release section](https://github.com/zudolab/zudo-image-tweaker#release) for the full
 picture, including the npm trusted publisher (OIDC) settings.

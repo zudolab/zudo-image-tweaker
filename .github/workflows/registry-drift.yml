@@ -50,6 +50,9 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          # A schedule runs on the default branch. Name main, so that another
+          # default branch or dispatch ref cannot change what is checked.
+          ref: main
           persist-credentials: false
 
       - name: Setup Node.js

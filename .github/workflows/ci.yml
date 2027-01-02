@@ -4,19 +4,48 @@ on:
   push:
     branches:
       - main
+      - develop
   pull_request:
     branches:
       - main
+      - develop
       - 'base/**'
 
 permissions:
   contents: read
 
+# A newer commit replaces the run of a pull request. Each pushed commit keeps its own
+# run, because a release needs a green run for exactly its commit.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # Needs no install: the scripts use only Node.js, npm's own semver and the pinned pnpm.
+  agent-workflows:
+    name: Agent instructions, skills and release guard
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+
+      - name: Check the instructions and the generated skill entries
+        run: node scripts/agent-workflows/check.mjs
+
+      - name: Test the workflow contracts and the release guard
+        run: pnpm test:agents
+
   build-and-check:
     name: Build, test, typecheck (node ${{ matrix.node-version }})
     runs-on: ubuntu-latest
@@ -159,7 +188,7 @@ jobs:
         run: pnpm -F @takazudo/zudo-image-tweaker build
 
       # doc/ is a standalone create-zudo-doc project outside the pnpm
-      # workspace (deliberate — see root CLAUDE.md), so it gets its own
+      # workspace (deliberate — see root AGENTS.md), so it gets its own
       # install scoped to -C doc rather than joining `pnpm install` above.
       - name: Install doc dependencies
         run: pnpm -C doc install --frozen-lockfile

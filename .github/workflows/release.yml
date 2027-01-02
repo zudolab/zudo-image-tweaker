@@ -11,17 +11,26 @@
 # this file: the trusted publisher is bound to the filename.
 #
 # Triggers:
-#   1. workflow_dispatch on main with `version` (the normal path, used by the
-#      /l-make-release skill: `gh api -X POST .../workflows/release.yml/dispatches
-#      -f ref=main -f inputs[version]=X.Y.Z`). The guard requires main's tip,
-#      a green CI run on that exact commit, package.json == version, and an
-#      absent (or same-commit) v* tag. The job then creates the v* tag itself,
-#      publishes, and creates the GitHub Release — no human tag push.
-#      A tag created with the job's GITHUB_TOKEN does not start another run.
-#   2. push of a v* tag by a person (fallback, same gates minus the CI lookup).
-#   3. workflow_dispatch with dry_run: true — build and pack checks only. The publish step
-# refuses to run if a static token is present, so a successful run is evidence
-# of OIDC operation. Trusted publishing also attaches provenance automatically.
+#   1. workflow_dispatch on main with `version` and `sha` (the normal path, skill
+#      l-release). The dispatch ref only says where the run starts. `sha` is the
+#      commit that was verified. GITHUB_SHA has to be that same commit, because npm
+#      writes GITHUB_SHA into the provenance. The job creates the v* tag, publishes
+#      and creates the GitHub Release. A tag created with the job's GITHUB_TOKEN
+#      does not start another run.
+#   2. workflow_dispatch on the tag v<version> with the same inputs: finish a release
+#      whose tag exists although main has moved on (skill l-release-recover).
+#   3. push of a v* tag by a person (fallback, same admission).
+#   4. workflow_dispatch with dry_run: true: build and pack checks only.
+#
+# Admission is scripts/release/release-guard.mjs (tested in release-guard.test.mjs):
+# the commit is on main, the newest CI push run for exactly that commit is green, the
+# version fits package.json, the changelog and the dist-tag, the tag is absent or on
+# this commit, and the version is not on npm, or was built from this commit. It runs
+# before the build and again right before the first write. An answer that cannot be
+# read is a refusal. A push to a branch, develop included, never starts this workflow.
+#
+# The publish step refuses to run if a static token is present, so a successful run is
+# evidence of OIDC operation. Trusted publishing also attaches provenance automatically.
 #
 # The publish runs `npm publish` directly from packages/zit/ — NOT
 # `pnpm -r publish` — because pnpm 11's OIDC token-exchange path 404s against
@@ -37,9 +46,8 @@
 # The pre-publish artifact gate is scripts/check-pack.sh — it packs the tree,
 # installs the tarball into a scratch project, and resolves the root import
 # plus every subpath export before npm publish ever runs. The same script also
-# runs in ci.yml on every PR. publint + attw run right after (mirroring the
-# ci.yml steps) because a raw v* tag push bypasses ci.yml entirely — this is
-# the only gate a tag-triggered release actually goes through.
+# runs in ci.yml on every PR. publint + attw run right after, mirroring the
+# ci.yml steps, on the tree that is about to be published.
 #
 # Action SHAs are pinned to immutable commits (OpenSSF best practice); the
 # trailing comment names the release for human readability.
@@ -54,6 +62,10 @@ on:
     inputs:
       version:
         description: "Version to release from main (must equal packages/zit/package.json); empty only for dry_run"
+        type: string
+        default: ""
+      sha:
+        description: "Full SHA of the commit that was verified for this release; the run stops when the dispatch ref is at another commit"
         type: string
         default: ""
       dry_run:
@@ -85,10 +97,13 @@ jobs:
       # Consumed by the smoke job below to know which version to poll for —
       # read once here rather than re-deriving in a job that only has the
       # installed (registry) copy of package.json to look at.
-      version: ${{ steps.pkg-version.outputs.version }}
+      version: ${{ steps.identify.outputs.version }}
+      sha: ${{ steps.identify.outputs.sha }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Setup pnpm
         uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
@@ -100,7 +115,24 @@ jobs:
           # No registry-url: it writes an .npmrc with a NODE_AUTH_TOKEN
           # placeholder, and this job must carry no npm credential at all.
           node-version: 24
-          cache: pnpm
+          # No dependency cache: another workflow run could have written it.
+          package-manager-cache: false
+
+      - name: Identify the release version and commit
+        id: identify
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+          INPUT_SHA: ${{ inputs.sha }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: node scripts/release/release-guard.mjs identify
+
+      - name: Admission (before the build)
+        if: ${{ inputs.dry_run != true }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT_VERSION: ${{ inputs.version }}
+          INPUT_SHA: ${{ inputs.sha }}
+        run: node scripts/release/release-guard.mjs admit
 
       - name: Install pinned npm CLI
         shell: bash
@@ -120,36 +152,8 @@ jobs:
           echo "node $(node --version), npm $(npm --version), pnpm $(pnpm --version)"
           [[ "$(npm --version)" == "$NPM_CLI_VERSION" ]]
 
-      - name: Read package.json version
-        id: pkg-version
-        shell: bash
-        run: |
-          VERSION=$(node -p "require('./packages/zit/package.json').version")
-          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
-
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
-
-      - name: Determine release version and dist-tag
-        shell: bash
-        env:
-          INPUT_VERSION: ${{ inputs.version }}
-        run: |
-          if [[ "$GITHUB_REF" =~ ^refs/tags/v ]]; then
-            VERSION="${GITHUB_REF#refs/tags/v}"
-          else
-            VERSION="${INPUT_VERSION:-$(node -p "require('./packages/zit/package.json').version")}"
-          fi
-          if [[ "$VERSION" =~ -next\. ]] || [[ "$VERSION" =~ -beta\. ]] || [[ "$VERSION" =~ -rc\. ]]; then
-            DIST_TAG="next"
-          else
-            DIST_TAG="latest"
-          fi
-          {
-            echo "RELEASE_VERSION=$VERSION"
-            echo "DIST_TAG=$DIST_TAG"
-          } >> "$GITHUB_ENV"
-          echo "Release version: $VERSION, dist-tag: $DIST_TAG (ref: $GITHUB_REF)"
 
       # Real publishes build via prepublishOnly (pnpm build) inside `npm publish`,
       # so this explicit build runs only on dry_run — otherwise "Build only" would
@@ -165,9 +169,8 @@ jobs:
       - name: Check pack (verify published artifact)
         run: bash scripts/check-pack.sh
 
-      # Release-gate mirror of ci.yml's publint/attw steps: a raw v* tag push
-      # bypasses ci.yml entirely, so the packaging gate must also run here,
-      # before the irreversible npm publish below. Runs on dry_run too.
+      # Release-gate mirror of ci.yml's publint/attw steps, before the
+      # irreversible npm publish below. Runs on dry_run too.
       - name: publint (package.json validity)
         run: pnpm -F @takazudo/zudo-image-tweaker exec publint
 
@@ -179,74 +182,17 @@ jobs:
         shell: bash
         run: |
           echo "DRY RUN — built and packed successfully; would have published with dist-tag '$DIST_TAG'."
-          echo "Set dry_run=false on a real v* tag push to publish."
+          echo "A release needs dry_run=false with version and sha."
 
-      # Release guard. npm cannot re-publish a version, so every mismatch here
-      # fails closed before the irreversible publish below.
+      # Again, because main, the tag and npm can have changed during the build.
+      # npm cannot re-publish a version, so this fails closed before the writes below.
       - name: "[Safeguard] Release guard"
         if: ${{ inputs.dry_run != true }}
-        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           INPUT_VERSION: ${{ inputs.version }}
-        run: |
-          set -euo pipefail
-          PKG_NAME=$(node -p "require('./packages/zit/package.json').name")
-          PKG_VERSION=$(node -p "require('./packages/zit/package.json').version")
-          TAG="v$RELEASE_VERSION"
-          if [[ "$RELEASE_VERSION" != "$PKG_VERSION" ]]; then
-            echo "::error::Release version $RELEASE_VERSION does not match packages/zit/package.json ($PKG_VERSION). Refusing to publish."
-            exit 1
-          fi
-
-          if [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" ]]; then
-            if [[ "$GITHUB_REF" != "refs/heads/main" || -z "$INPUT_VERSION" ]]; then
-              echo "::error::A dispatched release must run on main with an explicit version input (got ref $GITHUB_REF, version '${INPUT_VERSION}')."
-              exit 1
-            fi
-            MAIN_SHA=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
-            if [[ "$MAIN_SHA" != "$GITHUB_SHA" ]]; then
-              echo "::error::main moved during the release ($GITHUB_SHA -> $MAIN_SHA). Dispatch again."
-              exit 1
-            fi
-            CI=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&event=push&per_page=20" \
-              --jq '[.workflow_runs[] | select(.conclusion == "success")] | length')
-            if [[ "$CI" -lt 1 ]]; then
-              echo "::error::No successful CI (ci.yml) push run on $GITHUB_SHA. Wait for CI to pass, then dispatch again."
-              exit 1
-            fi
-          fi
-
-          # Tag state: absent -> create it; on this commit -> resume; elsewhere -> stop.
-          if ! TAG_SHA=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" --jq .object.sha 2>/dev/null); then
-            TAG_SHA=""
-          fi
-          if [[ -z "$TAG_SHA" ]]; then
-            CREATE_TAG=true
-          elif [[ "$TAG_SHA" == "$GITHUB_SHA" ]]; then
-            CREATE_TAG=false
-          else
-            echo "::error::Tag $TAG already exists on $TAG_SHA, not on $GITHUB_SHA. Never move a release tag."
-            exit 1
-          fi
-
-          # Registry state: absent -> publish; present -> resume only the GitHub Release.
-          if npm view "$PKG_NAME@$RELEASE_VERSION" version >/dev/null 2>&1; then
-            if [[ "$CREATE_TAG" == "true" ]]; then
-              echo "::error::$PKG_NAME@$RELEASE_VERSION is already on npm but $TAG does not exist. Investigate before releasing."
-              exit 1
-            fi
-            PUBLISH=false
-            echo "::notice::$PKG_NAME@$RELEASE_VERSION is already published; resuming the GitHub Release only."
-          else
-            PUBLISH=true
-          fi
-          if [[ "$GITHUB_EVENT_NAME" == "push" ]]; then CREATE_TAG=false; fi
-          {
-            echo "CREATE_TAG=$CREATE_TAG"
-            echo "PUBLISH=$PUBLISH"
-          } >> "$GITHUB_ENV"
-          echo "Guard passed: $TAG on $GITHUB_SHA (create tag: $CREATE_TAG, publish: $PUBLISH)"
+          INPUT_SHA: ${{ inputs.sha }}
+        run: node scripts/release/release-guard.mjs admit
 
       # A leftover stored credential would let npm silently fall back to token
       # auth when the OIDC exchange fails, so its presence is a hard failure.
@@ -278,7 +224,7 @@ jobs:
         if: ${{ inputs.dry_run != true && env.CREATE_TAG == 'true' }}
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/v$RELEASE_VERSION" -f sha="$GITHUB_SHA" --jq .ref
+        run: gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/v$RELEASE_VERSION" -f sha="$RELEASE_SHA" --jq .ref
 
       - name: Publish to npm (OIDC trusted publishing)
         if: ${{ inputs.dry_run != true && env.PUBLISH == 'true' }}
@@ -320,8 +266,8 @@ jobs:
     permissions:
       contents: read
     steps:
-      # Only for scripts/resolve-exports-smoke.sh; the package under test
-      # comes from the registry, not this checkout.
+      # Only for the scripts; the package under test comes from the registry,
+      # not this checkout.
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -337,6 +283,7 @@ jobs:
         env:
           PKG_NAME: "@takazudo/zudo-image-tweaker"
           PKG_VERSION: ${{ needs.publish.outputs.version }}
+          RELEASE_SHA: ${{ needs.publish.outputs.sha }}
         run: |
           set -euo pipefail
           WORK_DIR=$(mktemp -d)
@@ -365,6 +312,9 @@ jobs:
           npm i "$PKG_NAME@$PKG_VERSION" >/dev/null
 
           bash "$GITHUB_WORKSPACE/scripts/resolve-exports-smoke.sh" "$WORK_DIR" "$PKG_NAME" "$PKG_VERSION"
+
+          echo "==> Checking provenance and dist-tag"
+          node "$GITHUB_WORKSPACE/scripts/release/release-guard.mjs" verify-published "$PKG_VERSION" "$RELEASE_SHA"
 
           echo ""
           echo "post-publish smoke: all checks passed for $PKG_NAME@$PKG_VERSION"

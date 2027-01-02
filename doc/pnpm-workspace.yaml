@@ -5,11 +5,17 @@
 # upward search so doc/ installs and locks independently.
 packages: []
 
-# pnpm 11 defaults minimumReleaseAge to 1440min; its exclude matcher can't
-# match this project's peer-nested lockfile keys (upstream pnpm bug), and CI
-# installs must be deterministic, so disable the gate (mirrors the repo root
-# and the create-zudo-doc 8.1.0 template).
-minimumReleaseAge: 0
+# Same release-age rule as the repo root; see the comment there. It used to be off
+# because pnpm did not match the exclusion against peer-nested lockfile keys. The
+# pinned pnpm 11.5.2 does (scripts/agent-workflows/pnpm-policy.test.mjs).
+minimumReleaseAge: 1440
+minimumReleaseAgeExclude:
+  - '@takazudo/*'
+
+# Moved from doc/.npmrc, where pnpm 11 does not read it. No trustPolicy is set, so
+# this has no effect until one is.
+trustPolicyExclude:
+  - undici-types@6.21.0
 
 # pnpm 11 fails CI installs with ERR_PNPM_IGNORED_BUILDS when a dependency's
 # build script is not explicitly approved. esbuild (Go binary) comes from the

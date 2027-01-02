@@ -39,18 +39,22 @@ pnpm -C doc dev
 
 ## Release
 
-**Runbook**: run `/l-make-release` (optionally with `patch` / `minor` / `next` /
-`stable` / `major`). The skill drives version bumping, changelog prepending, CI
-gating and package validation (`publint` + `scripts/check-pack.sh`), then
-dispatches `release.yml`, which creates the `v*` tag, publishes and creates the
-GitHub Release — nobody pushes a tag by hand — see
-[`.claude/skills/l-make-release/SKILL.md`](.claude/skills/l-make-release/SKILL.md).
+**Runbook**: the `l-release` skill (optionally with `patch` / `minor` / `next` /
+`stable` / `major`; `l-make-release` is its older name) —
+[`.agents/skills/l-release/SKILL.md`](.agents/skills/l-release/SKILL.md). It
+audits the candidate, makes the version and changelog pull request, validates the
+merged commit, then dispatches `release.yml`, which creates the `v*` tag, publishes
+and creates the GitHub Release. `l-release-recover` finishes a release that stopped
+halfway.
 
-There is no manual `npm publish`. `release.yml` publishes when dispatched on
-`main` with a `version` input (it refuses unless that commit is main's tip with
-green CI and a matching `packages/zit/package.json`), or when a person pushes a
-`v*` tag. A `dry_run: true` dispatch runs only the build and pack checks. The
-version source-of-truth is `packages/zit/package.json`.
+There is no manual `npm publish`. `release.yml` publishes when dispatched with a
+`version` and the full `sha` of the verified commit, or when a person pushes a `v*`
+tag. Either way [`scripts/release/release-guard.mjs`](scripts/release/release-guard.mjs)
+refuses unless the run is for exactly that commit, the commit is on `main` with green
+CI, `packages/zit/package.json` and the changelog have the version, and neither the
+tag nor the npm version belongs to another commit. A `dry_run: true` dispatch runs
+only the build and pack checks. Pushes to branches never publish. The version
+source-of-truth is `packages/zit/package.json`.
 
 **Publish auth is npm trusted publishing (OIDC)** — no npm token is stored
 anywhere. The package's trusted publisher on npmjs.com must be: GitHub Actions,
