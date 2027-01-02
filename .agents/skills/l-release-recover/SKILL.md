@@ -29,7 +29,8 @@ hints. When something cannot be read, stop: unknown is not absent.
 | commit T | none | any | Dispatch again (below) for T. |
 | commit T | built from T | none | Dispatch again for T; the workflow skips the publish and creates only the Release. |
 | commit T | built from T | exists | Nothing to publish. Check the smoke job, then l-release steps 6 and 7. |
-| commit T | another or no commit | any | Stop and report. Never publish again. |
+| commit T | another commit | any | Stop and report. Never publish again. |
+| commit T | `commit: null` | any | npm can show a version before its provenance. Read the status again after a few minutes, then stop and report. Never publish again. |
 | none | exists | any | Stop and report. Do not create a tag by hand. |
 
 ```bash

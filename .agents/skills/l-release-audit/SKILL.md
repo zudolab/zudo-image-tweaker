@@ -23,8 +23,8 @@ Name both full SHAs in the report.
 
 1. `git log --oneline <base>..<candidate>` and `git diff --stat <base> <candidate>`. In a shallow clone fetch the history
    first.
-2. What consumers get. Export the candidate with `git archive` or a second clone into a temporary directory, install
-   and build it there, and compare the packed files:
+2. What consumers get. Clone the repository into a temporary directory, check the candidate out there, install and build
+   it, and compare the packed files. An export without `.git` does not install, because `prepare` sets up git hooks.
 
    ```bash
    npm diff --diff=@takazudo/zudo-image-tweaker@<base version> --diff=<temporary directory>/packages/zit
