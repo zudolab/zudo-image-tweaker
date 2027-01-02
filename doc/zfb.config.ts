@@ -28,8 +28,18 @@ export default defineConfig(
     chromeBindingsModule: "./src/chrome-bindings.ts",
     docSources: [
       { id: "claude", preset: "claude-code", root: "../.claude", scanRoot: ".." },
+      // CLAUDE.md and the entries in .claude/skills only point to these files, and the
+      // generator does not expand `@AGENTS.md`, so they are published as they are.
+      {
+        id: "agents",
+        title: "Shared agent instructions",
+        mappings: [
+          { id: "instructions", root: "..", include: ["AGENTS.md", "doc/AGENTS.md"], to: "instructions", format: "markdown" },
+          { id: "skills", root: "../.agents/skills", include: ["*/SKILL.md"], to: "skills", format: "skill" },
+        ],
+      },
     ],
-    defaultLocaleOnlyPrefixes: ["/docs/claude/"],
+    defaultLocaleOnlyPrefixes: ["/docs/claude/", "/docs/agents/"],
     headerNav: [
       {
         label: "Getting Started",
@@ -45,6 +55,11 @@ export default defineConfig(
         label: "Claude",
         path: "/docs/claude",
         categoryMatch: "claude",
+      },
+      {
+        label: "Agents",
+        path: "/docs/agents",
+        categoryMatch: "agents",
       },
       {
         label: "Reference",

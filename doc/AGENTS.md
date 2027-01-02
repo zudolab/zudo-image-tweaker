@@ -50,7 +50,7 @@ scripts/
 examples-check/           # typechecked copies of the docs' code examples
 src/
 ├── content/
-│   └── docs/             # MDX content (docs/claude/ is generated from ../.claude and the CLAUDE.md files)
+│   └── docs/             # MDX content (docs/claude/ and docs/agents/ are generated, see docSources below)
 └── styles/
     └── global.css        # @import chain + a token-override slot — that's it
 ```
@@ -88,7 +88,7 @@ Admonitions (above), tabbed content (`<Tabs>` / `<TabItem>`, `<CodeGroup>`), and
 ## Enabled Features
 
 - **search** — Full-text search
-- **docSources** (`claude-code` preset) — Auto-generated docs for Claude Code resources (`../.claude`, repo-wide CLAUDE.md scan)
+- **docSources** — Auto-generated pages: `/docs/claude/` from Claude Code resources (`claude-code` preset: `../.claude`, repo-wide CLAUDE.md scan) and `/docs/agents/` from the shared text (`../AGENTS.md`, this file and `../.agents/skills`). They are public; a new `AGENTS.md` is published only when it is added to the list in `zfb.config.ts`
 - **llmsTxt** — Generates llms.txt for LLM consumption
 - **imageEnlarge** — Click-to-enlarge for oversized markdown images
 - **dynamicPageTransition** — SPA-style page transitions

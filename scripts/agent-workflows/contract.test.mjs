@@ -35,6 +35,16 @@ function copyOfInstructions(t) {
   return root;
 }
 
+test('the docs site publishes each shared text that a Claude page only points to, and redeploys with it', () => {
+  const config = read('doc/zfb.config.ts');
+  const listed = config.match(/include: (\["AGENTS\.md".*?\])/)?.[1];
+  assert.deepEqual(JSON.parse(listed ?? '[]'), instructionScopes(ROOT).map((scope) => path.posix.join(scope, 'AGENTS.md')));
+  assert.match(config, /root: "\.\.\/\.agents\/skills", include: \["\*\/SKILL\.md"\]/);
+  for (const scope of instructionScopes(ROOT)) assert.ok(read(path.posix.join(scope, 'CLAUDE.md')).includes('[`AGENTS.md`](AGENTS.md)'), scope);
+  const paths = read('.github/workflows/main-deploy.yml').match(/\n {4}paths:\n((?: {6}- .*\n)+)/)[1];
+  for (const source of ['doc/**', 'CLAUDE.md', '.claude/**', 'AGENTS.md', '.agents/**']) assert.ok(paths.includes(`- '${source}'`), source);
+});
+
 test('this repository is in step, and writing twice gives the same files', (t) => {
   assert.deepEqual(check(ROOT), []);
   assert.deepEqual(instructionScopes(ROOT), ['', 'doc']);

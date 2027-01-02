@@ -37,16 +37,17 @@ on:
       - main
     # Only redeploy when the doc site (or this workflow itself) changed —
     # otherwise every push to main (including packages/zit-only changes)
-    # redeploys the unchanged doc site (issue #69). Also covers CLAUDE.md and
-    # .claude/** at the repo root: doc/zfb.config.ts's claudeResources scans
-    # them (claudeDir: "../.claude", scanRoot: "..") to generate the
-    # /docs/claude-* pages, so a source-only edit there changes the built
-    # site even though it never touches doc/.
+    # redeploys the unchanged doc site (issue #69). Also covers the files at
+    # the repo root that docSources in doc/zfb.config.ts turns into the
+    # /docs/claude/ and /docs/agents/ pages: a source-only edit there changes
+    # the built site even though it never touches doc/.
     paths:
       - 'doc/**'
       - '.github/workflows/main-deploy.yml'
       - 'CLAUDE.md'
       - '.claude/**'
+      - 'AGENTS.md'
+      - '.agents/**'
 
 concurrency:
   group: production-deploy

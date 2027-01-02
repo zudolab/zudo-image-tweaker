@@ -48,8 +48,9 @@ pnpm -C doc install
 pnpm -C doc dev
 ```
 
-A push to `main` that changes `doc/`, `.claude/` or the root `CLAUDE.md` deploys the site to production
-(`main-deploy.yml`).
+A push to `main` that changes `doc/`, `.agents/`, `.claude/` or the root `AGENTS.md` or `CLAUDE.md` deploys the site to
+production (`main-deploy.yml`). The site publishes these instructions and skills under `/docs/agents/` and
+`/docs/claude/`: write nothing in them that should not be public.
 
 ## Branches
 

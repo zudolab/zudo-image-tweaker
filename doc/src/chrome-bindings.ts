@@ -6,6 +6,7 @@ export const chromeBindings = defineChromeBindings({
     "getting-started": { items: [], scopeRoot: "configured" },
     guides: { items: [], scopeRoot: "configured" },
     claude: { items: [], scopeRoot: "configured" },
+    agents: { items: [], scopeRoot: "configured" },
     reference: { items: [], scopeRoot: "configured" },
   } satisfies SidebarsConfig,
 });
