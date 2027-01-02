@@ -1,12 +1,13 @@
 # main-deploy.yml
 #
 # Production deploy of the doc/ site to Cloudflare Workers Static Assets
-# (NOT Pages — the house pattern migrated). Triggered on every push to
-# `main`. Build and deploy run in a single job (no other job consumes the
-# build output, so there is nothing to share across jobs).
+# (NOT Pages — the house pattern migrated). Triggered by pushes to `main` that
+# change the site, and by nothing else: develop never deploys. Build and deploy
+# run in a single job (no other job consumes the build output, so there is
+# nothing to share across jobs).
 #
 # doc/ is a standalone project outside the root pnpm workspace (see root
-# CLAUDE.md) with its own lockfile, so every step here is `-C doc` /
+# AGENTS.md) with its own lockfile, so every step here is `-C doc` /
 # working-directory: doc scoped — this workflow does not touch the root
 # workspace at all.
 #
@@ -36,16 +37,17 @@ on:
       - main
     # Only redeploy when the doc site (or this workflow itself) changed —
     # otherwise every push to main (including packages/zit-only changes)
-    # redeploys the unchanged doc site (issue #69). Also covers CLAUDE.md and
-    # .claude/** at the repo root: doc/zfb.config.ts's claudeResources scans
-    # them (claudeDir: "../.claude", scanRoot: "..") to generate the
-    # /docs/claude-* pages, so a source-only edit there changes the built
-    # site even though it never touches doc/.
+    # redeploys the unchanged doc site (issue #69). Also covers the files at
+    # the repo root that docSources in doc/zfb.config.ts turns into the
+    # /docs/claude/ and /docs/agents/ pages: a source-only edit there changes
+    # the built site even though it never touches doc/.
     paths:
       - 'doc/**'
       - '.github/workflows/main-deploy.yml'
       - 'CLAUDE.md'
       - '.claude/**'
+      - 'AGENTS.md'
+      - '.agents/**'
 
 concurrency:
   group: production-deploy
@@ -63,6 +65,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Setup pnpm
         uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0

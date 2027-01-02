@@ -13,10 +13,14 @@ strictPeerDependencies: false
 preferFrozenLockfile: true
 engineStrict: true
 
-# pnpm 11 defaults minimumReleaseAge to 1440 (24h), which would block CI
-# `pnpm install --frozen-lockfile` on any dep published in the last day. CI must
-# be deterministic, so disable the delay here.
-minimumReleaseAge: 0
+# A version may enter the lockfile 24 hours after its release; our own packages at
+# once. Ranges fall back to the newest version that is old enough. pnpm also checks
+# the committed lockfile in `--frozen-lockfile`, and everything that was locked under
+# this rule passes there. For an urgent fix add exactly "name@version" below and
+# remove it once it is older than a day.
+minimumReleaseAge: 1440
+minimumReleaseAgeExclude:
+  - '@takazudo/*'
 
 # pnpm 11 replaces the legacy `onlyBuiltDependencies` list with `allowBuilds`,
 # a per-package true/false map. Each entry is a deliberate decision to allow the

@@ -36,6 +36,14 @@ heavy() {
   if [ -n "$g" ] && [ -z "${CI:-}" ]; then "$g" -- "$@"; else "$@"; fi
 }
 
+# ── Step 0: Agent instructions and release guard ─
+step "Step 0/5: Lint and agent workflows (pnpm lint, pnpm test:agents)"
+if (cd "$ROOT_DIR" && pnpm lint && pnpm test:agents); then
+  pass "Lint and agent workflows passed"
+else
+  fail "Lint and agent workflows"
+fi
+
 # ── Step 1: Build ────────────────────────────────
 step "Step 1/5: Build (pnpm -r build)"
 if (cd "$ROOT_DIR" && heavy pnpm build); then
